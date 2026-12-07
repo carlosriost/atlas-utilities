@@ -1,6 +1,6 @@
 // Vistas de la aplicación. Cada función recibe el contenedor y los parámetros de la ruta.
 import { D, esc, norm, clave, AREAS, documentoCompleto } from './datos.js';
-import { chipCita, evid, etqArea, etqCalif, etqTipoRegla, tablaFiltrable, buscarAprox } from './ui.js';
+import { chipCita, evid, etqArea, etqCalif, etqTipoRegla, tablaFiltrable, buscarAprox, aviso, animarCifras } from './ui.js';
 import { buscarRegistros, buscarCorpus, fragmento, resaltar, NOMBRE_TABLA, tokens } from './busqueda.js';
 
 const cita = r => chipCita(r.cita, r.evidencia, r.verificacion === 'aproximada');
@@ -9,81 +9,155 @@ const n = x => (x ?? 0).toLocaleString('es-CO');
 const notaHtml = r => !r.nota ? '' : `<div class="pequeno mudo" style="margin-top:4px">${esc(r.nota).replace(/(Inferencia:)/g, '<span class="etq ambar" title="Dato no literal: interpretación de quien extrajo el registro">inferencia</span>').replace(/(Formato en el documento:)/g, '<span class="etq n">formato en el documento</span>')}</div>`;
 
 // ------------------------------------------------------------------ INICIO
+const EJEMPLOS = ['junta biogás', 'sello mecánico MYCOM', '304 ácido clorhídrico', 'material eje bomba PTAR', 'filtro aceite compresor Ingersoll', 'presión máxima trabajo caldera'];
 export function inicio(cont) {
   const V = D.verificacion || {};
   const porArea = a => D.sistemas.filter(e => e.area === a).length;
-  const regs = a => ['materiales', 'repuestos', 'mantenimiento', 'condiciones', 'reglas_homologacion', 'seguridad'].reduce((s, t) => s + D[t].filter(r => r.area === a).length, 0);
+  const TAB = ['materiales', 'repuestos', 'mantenimiento', 'condiciones', 'reglas_homologacion', 'seguridad', 'compatibilidad', 'contradicciones', 'equipos'];
+  const regs = a => TAB.reduce((s, t) => s + D[t].filter(r => r.area === a).length, 0);
+  const cr = cruceQuimico(D.compatibilidad.filter(r => /^[A-E]$/i.test(String(r.calificacion).trim())));
+  const datos = Object.fromEntries(['calderas', 'maquinaria', 'residuales', 'desmineralizador'].map(a => [a, [porArea(a), regs(a)]]));
   cont.innerHTML = `
-  <section class="hero">
-    <div class="hero-texto">
-      <h1>Qué material, qué norma, qué repuesto — y en qué página lo dice.</h1>
-      <p class="lead">Atlas reúne lo que los manuales, planos, certificados y dossiers de Utilities dicen sobre materiales y repuestos. Cada dato se comprobó contra el texto original antes de entrar; si no se pudo comprobar, no está.</p>
-      <p class="no-imprimir"><button class="boton" id="hero-buscar" type="button">${D.textoCompleto ? `Buscar en los ${n(V.documentos)} documentos` : 'Buscar en la base'}</button> <a class="boton sec" href="#/expediente" style="display:inline-block">Armar un expediente</a></p>
-      <div class="hoja" style="margin-top:18px"><div class="cuerpo" style="padding:10px 14px">${esquema({ calderas: [porArea('calderas'), regs('calderas')], maquinaria: [porArea('maquinaria'), regs('maquinaria')], residuales: [porArea('residuales'), regs('residuales')], desmineralizador: [porArea('desmineralizador'), regs('desmineralizador')] })}</div></div>
-    </div>
+  <section class="portada">
     <div>
-      <div class="sello">
-        <h2>Sello de verificación · ${esc(V.fecha || '')}</h2>
-        <div class="cifras">
-          <div class="cifra"><b>${n(V.registros)}</b><span>registros con cita y evidencia</span></div>
-          <div class="cifra"><b>${n(V.exactos)}</b><span>coincidencia literal con la fuente</span></div>
-          <div class="cifra"><b>${n(V.aproximados)}</b><span>coincidencia aproximada (≥ 90 % de palabras)</span></div>
-          <div class="cifra"><b>${n(V.documentos)}</b><span>documentos leídos</span></div>
-          <div class="cifra"><b>${n(V.paginas)}</b><span>páginas de texto, ${n(V.paginas_ocr)} por OCR</span></div>
-          <div class="cifra"><b>${n(V.descartados)}</b><span>registros descartados por no verificarse</span></div>
-        </div>
-        <div class="pie">Cómo se verifica: un script busca la frase de evidencia de cada registro en el texto de la página citada. Los que no aparecen quedan fuera. <a href="#/verificacion">Ver el método</a></div>
-      </div>
-      <div class="grid-3" style="grid-template-columns:1fr;margin-top:14px">
-        ${(() => { const cr = cruceQuimico(D.compatibilidad.filter(r => /^[A-E]$/i.test(String(r.calificacion).trim()))); return cr.length ? `<div class="hoja acceso" style="border-color:var(--rojo)"><h3>${cr.length} componentes para revisar</h3><p>Materiales instalados que la tabla de compatibilidad del mismo proyecto califica como no recomendables para el químico que manejan.</p><a class="ir" href="#/compatibilidad?keep=1" onclick="setTimeout(()=>document.getElementById('cruce')?.scrollIntoView(),300)">Ver el cruce</a></div>` : ''; })()}
-        <div class="hoja acceso"><h3>Contradicciones entre documentos</h3><p>${n(D.contradicciones.length)} casos en que dos fuentes dicen cosas distintas del mismo equipo. La herramienta las muestra; no las resuelve sola.</p><a class="ir" href="#/contradicciones">Ver contradicciones</a></div>
-        <div class="hoja acceso"><h3>Banco de pruebas</h3><p>${n(D.preguntas.length)} preguntas reales de técnicos con respuesta y cita. Puedes correr la prueba contra el buscador aquí mismo.</p><a class="ir" href="#/banco">Correr la prueba</a></div>
-      </div>
+      <h1>Qué material, qué norma, qué repuesto. Y en qué página lo dice.</h1>
+      <p class="lead">Atlas reúne lo que dicen los manuales, planos y certificados de Utilities. Cada dato se comprobó contra el documento original antes de entrar; si no se pudo comprobar, no está.</p>
+    </div>
+    <a class="sello-redondo estampa" href="#/verificacion" aria-label="Ver cómo se verificó cada dato">${selloSVG(V)}</a>
+    <button class="buscar-grande no-imprimir" id="hero-buscar" type="button" aria-label="Buscar en la base">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      <span class="escribe" id="escribe"></span><kbd>Ctrl K</kbd>
+    </button>
+  </section>
+
+  <section class="hoja planta" aria-labelledby="t-planta">
+    <div class="planta-cab"><h2 id="t-planta">La planta de Utilities</h2><span>Pulsa un área para ver sus sistemas y sus datos</span></div>
+    ${esquema(datos)}
+    <div class="areas-movil">${[['desmineralizador', 'Desmineralizador', 'Agua y químicos de regeneración'], ['calderas', 'Calderas', 'Vapor, gas natural y biogás'], ['maquinaria', 'Frío, CO₂ y aire', 'Amoníaco, CO₂ y aire comprimido'], ['residuales', 'PTAR y terciario', 'Agua residual, biogás y reúso']].map(([a, t, d]) => `<a href="#/equipos?area=${a}" data-area="${a}"><b data-cuenta="${datos[a][1]}">${n(datos[a][1])}</b><span><strong>${t}</strong>${d} · ${datos[a][0]} ${datos[a][0] === 1 ? 'sistema' : 'sistemas'}</span></a>`).join('')}</div>
+    <div class="leyenda-fluidos" aria-hidden="true">
+      <span data-area="desmineralizador"><i></i>Agua y químicos de regeneración</span>
+      <span data-area="calderas"><i></i>Vapor y combustibles</span>
+      <span data-area="maquinaria"><i></i>Frío, CO₂ y aire</span>
+      <span data-area="residuales"><i></i>Agua residual y biogás</span>
     </div>
   </section>
-  <section class="grid-3">
-    <div class="hoja acceso"><h3>${n(D.materiales.length)} materiales por componente</h3><p>Cuerpos, internos, tubería, bridas, pernos, sellos, elastómeros y recubrimientos con su norma o grado.</p><a class="ir" href="#/materiales">Explorar materiales</a></div>
-    <div class="hoja acceso"><h3>${n(D.repuestos.length)} repuestos con número de parte</h3><p>Kits, consumibles e intervalos de reemplazo tal como los publica cada fabricante.</p><a class="ir" href="#/repuestos">Explorar repuestos</a></div>
-    <div class="hoja acceso"><h3>${n(D.reglas_homologacion.length)} reglas de homologación</h3><p>Qué piezas exigen original, qué certificados pide cada norma y cómo se aprobó un material en la planta.</p><a class="ir" href="#/reglas">Ver reglas</a></div>
-    <div class="hoja acceso"><h3>${n(D.condiciones.length)} condiciones de operación</h3><p>Presiones, temperaturas, caudales, torques y set-points que limitan qué material o repuesto sirve.</p><a class="ir" href="#/condiciones">Ver condiciones</a></div>
-    <div class="hoja acceso"><h3>${n(D.mantenimiento.length)} tareas de mantenimiento</h3><p>Frecuencias, inspecciones y criterios de aceptación de cada fabricante.</p><a class="ir" href="#/mantenimiento">Ver mantenimiento</a></div>
-    <div class="hoja acceso"><h3>${n(D.seguridad.length)} requisitos de seguridad</h3><p>Lo que los documentos exigen antes de intervenir: bloqueo, despresurización, gas, amoníaco, químicos.</p><a class="ir" href="#/seguridad">Ver seguridad</a></div>
+
+  <section class="avisos">
+    ${cr.length ? `<a class="hoja aviso-tarjeta alerta" href="#/compatibilidad?keep=1" id="ir-cruce"><span class="latido" aria-hidden="true"></span><span class="cifra-g" data-cuenta="${cr.length}" data-retraso="900">${cr.length}</span><h3>Componentes para revisar</h3><p>Materiales instalados que la tabla de compatibilidad del mismo proyecto califica como no recomendables para el químico que manejan.</p><span class="ir">Ver el cruce</span></a>` : ''}
+    <a class="hoja aviso-tarjeta" href="#/contradicciones"><span class="cifra-g" data-cuenta="${D.contradicciones.length}" data-retraso="1000">${n(D.contradicciones.length)}</span><h3>Contradicciones entre documentos</h3><p>Dos fuentes dicen cosas distintas del mismo equipo. Atlas las muestra lado a lado; no elige cuál es la correcta.</p><span class="ir">Ver contradicciones</span></a>
+    <a class="hoja aviso-tarjeta" href="#/banco"><span class="cifra-g" data-cuenta="${D.preguntas.length}" data-retraso="1100">${n(D.preguntas.length)}</span><h3>Preguntas de prueba</h3><p>Preguntas como las de un técnico, con respuesta y cita. Mide si el buscador lleva a la fuente correcta.</p><span class="ir">Correr la prueba</span></a>
+  </section>
+
+  <section class="indice">
+    <h2>Qué hay en la base</h2>
+    <div class="indice-lista">
+      ${[['materiales', D.materiales.length, 'Materiales por componente', 'Cuerpos, internos, tubería, bridas, pernos, sellos y elastómeros con su norma o grado.'],
+         ['repuestos', D.repuestos.length, 'Repuestos con número de parte', 'Kits, consumibles e intervalos de reemplazo tal como los publica cada fabricante.'],
+         ['condiciones', D.condiciones.length, 'Condiciones de operación', 'Presiones, temperaturas, caudales y set-points que limitan qué material sirve.'],
+         ['reglas', D.reglas_homologacion.length, 'Reglas de homologación', 'Qué piezas exigen original, qué certificados pide cada norma y cómo se aprobó un material.'],
+         ['mantenimiento', D.mantenimiento.length, 'Tareas de mantenimiento', 'Frecuencias, inspecciones y criterios de aceptación de cada fabricante.'],
+         ['seguridad', D.seguridad.length, 'Requisitos de seguridad', 'Lo que exigen los documentos antes de intervenir: bloqueo, despresurización, gas, amoníaco.']]
+        .map(([h, c, t, d], i) => `<a href="#/${h}"><b data-cuenta="${c}" data-retraso="${600 + i * 80}">${n(c)}</b><strong>${t}</strong><span>${d}</span></a>`).join('')}
+    </div>
   </section>`;
-  document.getElementById('hero-buscar').onclick = () => document.getElementById('abrir-buscar').click();
+  document.getElementById('hero-buscar').onclick = () => window.atlasBuscar?.();
+  const irCruce = document.getElementById('ir-cruce');
+  if (irCruce) irCruce.onclick = () => setTimeout(() => document.getElementById('cruce')?.scrollIntoView({ behavior: 'smooth' }), 350);
+  animarEsquema(cont.querySelector('.esquema'));
+  maquinaDeEscribir(document.getElementById('escribe'));
 }
 
+function selloSVG(V) {
+  const txt = 'VERIFICADO CONTRA LA FUENTE · CADA DATO CON SU PÁGINA · ';
+  return `<svg viewBox="0 0 220 220" role="img" aria-label="${n(V.registros)} datos verificados contra su página">
+    <defs><path id="circulo-sello" d="M110,110 m-82,0 a82,82 0 1,1 164,0 a82,82 0 1,1 -164,0"/></defs>
+    <g class="giro">
+      <circle class="anillo" cx="110" cy="110" r="104"/><circle class="anillo" cx="110" cy="110" r="66"/><circle class="anillo-2" cx="110" cy="110" r="97"/>
+      <text class="circular"><textPath href="#circulo-sello" textLength="505">${txt}</textPath></text>
+      <text class="grande" x="110" y="118" text-anchor="middle" data-cuenta="${V.registros || 0}" data-retraso="1300">${n(V.registros)}</text>
+      <text class="chico" x="110" y="138" text-anchor="middle">datos verificados</text>
+    </g></svg>`;
+}
+
+function maquinaDeEscribir(el) {
+  if (!el) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = 'Busca un material, una norma, un número de parte o un equipo'; return; }
+  let i = 0, j = 0, borrando = false;
+  const paso = () => {
+    if (!document.body.contains(el)) return;
+    const w = EJEMPLOS[i];
+    if (!borrando) { j++; el.textContent = 'Prueba: ' + w.slice(0, j); if (j === w.length) { borrando = true; return setTimeout(paso, 1700); } }
+    else { j--; el.textContent = 'Prueba: ' + w.slice(0, j); if (j === 0) { borrando = false; i = (i + 1) % EJEMPLOS.length; } }
+    setTimeout(paso, borrando ? 28 : 65);
+  };
+  setTimeout(paso, 1500);
+}
+
+// Esquema de la planta: cada área con el color de su fluido; las tuberías se dibujan y luego fluyen.
 function esquema(c) {
-  const nodo = (x, y, w, id, t1, t2) => `<a class="nodo" href="#/equipos?area=${id}"><rect x="${x}" y="${y}" width="${w}" height="54" rx="6"/><text x="${x + 12}" y="${y + 22}">${esc(t1)}</text><text class="sub" x="${x + 12}" y="${y + 40}">${esc(t2)}</text></a>`;
-  const sub = (a) => `${c[a][0]} ${c[a][0] === 1 ? 'sistema' : 'sistemas'} · ${n(c[a][1])} datos`;
-  const linea = (d) => `<path class="tubo" d="${d}"/><path class="flujo" d="${d}"/>`;
-  return `<svg class="esquema" viewBox="0 0 640 262" role="img" aria-label="Esquema de servicios: el agua pasa por el desmineralizador hacia las calderas; la PTAR entrega biogás a la caldera 5 y agua al terciario para reúso; frío, CO₂ y aire comprimido van a proceso">
-    ${linea('M30 47 H110')}<text class="eti" x="30" y="39">agua</text>
-    ${nodo(110, 20, 170, 'desmineralizador', 'Desmineralizador', sub('desmineralizador'))}
-    ${linea('M280 47 H340')}
-    ${nodo(340, 20, 170, 'calderas', 'Calderas', sub('calderas'))}
-    <path class="tubo vapor" d="M510 47 H610"/><text class="eti" x="522" y="39">vapor a planta</text>
-    ${linea('M425 150 V74')}<text class="eti" x="433" y="116">biogás</text>
-    ${linea('M610 177 H510')}<text class="eti" x="522" y="169">agua residual</text>
-    ${nodo(340, 150, 170, 'residuales', 'PTAR y terciario', sub('residuales'))}
-    ${linea('M425 204 V232')}<text class="eti" x="433" y="226">agua tratada a reúso</text>
-    ${nodo(110, 150, 170, 'maquinaria', 'Frío, CO₂ y aire', sub('maquinaria'))}
-    ${linea('M110 177 H30')}<text class="eti" x="30" y="169">a proceso</text>
-    <text class="eti" x="30" y="254">Pulsa un bloque para ver sus sistemas. Los conteos son registros verificados.</text>
+  const icono = {
+    desmineralizador: '<rect class="icono-relleno" x="4" y="8" width="16" height="40" rx="8"/><rect class="icono" x="4" y="8" width="16" height="40" rx="8"/><rect class="icono-relleno" x="28" y="8" width="16" height="40" rx="8"/><rect class="icono" x="28" y="8" width="16" height="40" rx="8"/><path class="icono" d="M8 30h8M8 36h8M32 30h8M32 36h8M20 20h8"/>',
+    calderas: '<rect class="icono-relleno" x="2" y="12" width="44" height="28" rx="14"/><rect class="icono" x="2" y="12" width="44" height="28" rx="14"/><path class="icono" d="M18 34c-4-3-1-8 2-10 0 3 3 4 3 7 1-1 2-3 2-5 3 3 3 8-1 10"/><path class="icono" d="M38 12V4M34 4h8"/>',
+    maquinaria: '<circle class="icono-relleno" cx="24" cy="26" r="20"/><circle class="icono" cx="24" cy="26" r="20"/><path class="icono" d="M24 12v28M12 19l24 14M12 33l24-14M20 13l4 4 4-4M20 39l4-4 4 4"/>',
+    residuales: '<path class="icono-relleno" d="M4 18h40v20a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z"/><path class="icono" d="M4 18h40v20a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8zM4 26c5-4 9 4 14 0s9 4 14 0 9 4 12 1"/><circle class="icono" cx="16" cy="36" r="2"/><circle class="icono" cx="28" cy="39" r="1.5"/><path class="icono" d="M24 18V6M19 10l5-4 5 4"/>',
+  };
+  const nombres = { desmineralizador: 'Desmineralizador', calderas: 'Calderas', maquinaria: 'Frío, CO₂ y aire', residuales: 'PTAR y terciario' };
+  const nodo = (a, x, y, d) => `<a class="nodo aparece" href="#/equipos?area=${a}" data-area="${a}" style="--d:${d}s" aria-label="${nombres[a]}: ${c[a][0]} sistemas, ${n(c[a][1])} datos verificados">
+      <g class="grupo-nodo"><rect class="caja" x="${x}" y="${y}" width="250" height="96" rx="14"/>
+      <g transform="translate(${x + 16} ${y + 22})">${icono[a]}</g>
+      <text class="nom" x="${x + 78}" y="${y + 34}">${nombres[a]}</text>
+      <text class="num" x="${x + 78}" y="${y + 66}" data-cuenta="${c[a][1]}" data-retraso="${Math.round(d * 1000) + 300}">${n(c[a][1])}</text>
+      <text class="sub" x="${x + 78}" y="${y + 84}">datos · ${c[a][0]} ${c[a][0] === 1 ? 'sistema' : 'sistemas'}</text></g></a>`;
+  const tubo = (dd, color, d, extra = '') => `<path class="tubo-borde dibuja" d="${dd}" style="--d:${d}s"/><path class="tubo dibuja" d="${dd}" style="--d:${d}s"/><path class="fluido ${extra}" d="${dd}" style="--c:var(${color})"/>`;
+  const eti = (x, y, t, color, anchor = 'start') => `<text class="eti-flujo aparece" x="${x}" y="${y}" text-anchor="${anchor}" style="--c:var(${color});--d:1.1s">${t}</text>`;
+  return `<svg class="esquema" viewBox="0 0 1000 440" role="group" aria-label="Esquema de servicios de la planta">
+    ${tubo('M14 88 H96', '--a-desmineralizador', 0)}<path class="aparece" d="M80 79 L96 88 L80 97 Z" fill="var(--a-desmineralizador)" style="--d:.6s"/>
+    ${tubo('M346 88 H492', '--a-desmineralizador', .25)}
+    ${tubo('M742 88 H808 V176 H862', '--a-calderas', .5)}
+    ${tubo('M617 316 V142', '--a-residuales', .9, 'gas lento')}
+    ${tubo('M862 252 H808 V318 H750', '--a-residuales', .7, 'lento')}
+    ${tubo('M221 364 V408 H836 V290 H862', '--a-maquinaria', .6)}
+    ${tubo('M492 336 H384', '--a-residuales', 1, 'lento')}<path class="aparece" d="M384 327 L368 336 L384 345 Z" fill="var(--a-residuales)" style="--d:1.4s"/>
+    ${eti(14, 74, 'agua', '--a-desmineralizador')}
+    ${eti(419, 74, 'agua desmineralizada', '--a-desmineralizador', 'middle')}
+    ${eti(820, 74, 'vapor', '--a-calderas')}
+    ${eti(628, 226, 'biogás', '--a-residuales')}
+    ${eti(868, 330, 'agua residual', '--a-residuales')}
+    ${eti(520, 428, 'frío, CO₂ y aire a proceso', '--a-maquinaria', 'middle')}
+    ${eti(435, 322, 'agua a reúso', '--a-residuales', 'middle')}
+    ${nodo('desmineralizador', 96, 40, .1)}
+    ${nodo('calderas', 492, 40, .3)}
+    ${nodo('maquinaria', 96, 268, .5)}
+    ${nodo('residuales', 492, 268, .7)}
+    <g class="aparece" style="--d:.9s"><rect x="862" y="140" width="126" height="166" rx="14" fill="var(--hoja-2)" stroke="var(--linea-fuerte)" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <path d="M884 238 V206 l18 12 V206 l18 12 V196 h24 v42 z" fill="none" stroke="var(--tinta-3)" stroke-width="2" stroke-linejoin="round"/>
+      <text x="925" y="268" text-anchor="middle" class="eti" style="font-weight:600;fill:var(--tinta-2)">Planta</text>
+      <text x="925" y="285" text-anchor="middle" class="eti">cocimiento, envase</text></g>
   </svg>`;
+}
+function animarEsquema(svg) {
+  if (!svg) return;
+  svg.querySelectorAll('.dibuja').forEach(p => { try { p.style.setProperty('--len', Math.ceil(p.getTotalLength()) + 1); } catch (e) { } });
+  svg.querySelectorAll('.nodo').forEach(nd => {
+    nd.addEventListener('mouseenter', () => svg.classList.add('enfoca'));
+    nd.addEventListener('mouseleave', () => svg.classList.remove('enfoca'));
+    nd.addEventListener('focus', () => svg.classList.add('enfoca'));
+    nd.addEventListener('blur', () => svg.classList.remove('enfoca'));
+  });
 }
 
 // ------------------------------------------------------------------ BUSCAR
 export async function buscar(cont, params) {
   const q = params.get('q') || '';
   cont.innerHTML = `<div class="cabecera"><div><h1>Buscar</h1><p>${D.textoCompleto ? `Busca en los registros verificados y, aparte, en el texto de los ${n(D.documentos.length)} documentos (códigos, normas, números de parte, tags).` : 'Busca en los registros verificados: materiales, normas, números de parte, condiciones, reglas y preguntas.'}</p></div></div>
-  <form class="filtros" id="f-busq"><input type="search" name="q" value="${esc(q)}" placeholder="p. ej. A193 B7 · 74915792 · NBR amoníaco · V1V6PCV01 · Derakane"><button class="boton" type="submit">Buscar</button></form>
+  <form class="busq-form" id="f-busq" role="search"><input type="search" name="q" value="${esc(q)}" placeholder="Pieza y equipo, norma o número de parte" aria-label="Buscar"><button class="boton" type="submit">Buscar</button></form>
   <div class="busq-cols"><div id="b-reg"></div><div id="b-cor"></div></div>`;
   document.getElementById('f-busq').onsubmit = e => { e.preventDefault(); location.hash = '#/buscar?q=' + encodeURIComponent(new FormData(e.target).get('q')); };
-  if (!q.trim()) return;
+  if (!q.trim()) { document.getElementById('b-reg').innerHTML = `<p class="mudo">Funciona mejor con el nombre de la pieza y el equipo. Entiende español e inglés a la vez. Prueba con:</p><div class="ejemplos">${EJEMPLOS.map(x => `<a href="#/buscar?q=${encodeURIComponent(x)}">${esc(x)}</a>`).join('')}</div>`; document.querySelector('#f-busq input').focus(); return; }
   const R = document.getElementById('b-reg'), C = document.getElementById('b-cor');
   const regs = buscarRegistros(q, 60);
-  R.innerHTML = `<h2>Registros verificados <small class="mudo">${regs.length}</small></h2>` + (regs.length ? regs.map(x => tarjetaRegistro(x.t, x.r, q)).join('') : '<div class="vacio">Ningún registro contiene todos los términos.</div>');
-  if (!D.textoCompleto) { C.innerHTML = `<h2>En el texto de los documentos</h2><div class="vacio">Esta versión pública no incluye el texto completo de los manuales. La versión interna sí busca en las ${n(D.verificacion.paginas)} páginas.</div>`; return; }
+  R.innerHTML = `<h2>Registros verificados <small class="mudo">${regs.length}</small></h2>` + (regs.length ? regs.map(x => tarjetaRegistro(x.t, x.r, q)).join('') : `<div class="vacio hoja">Ningún registro coincide con «${esc(q)}». Prueba con menos palabras, o con el nombre de la pieza en inglés.</div>`);
+  if (!D.textoCompleto) { C.innerHTML = `<h2>En el texto de los documentos</h2><div class="vacio hoja">Esta versión pública no incluye el texto completo de los manuales. La versión interna sí busca en las ${n(D.verificacion.paginas)} páginas.</div>`; return; }
   C.innerHTML = `<h2>En el texto de los documentos</h2><div class="vacio">Buscando…</div>`;
   const cor = await buscarCorpus(q, 40);
   if (!cor.paginas.length) { C.innerHTML = `<h2>En el texto de los documentos</h2><div class="vacio">Ningún documento contiene todos los términos.${cor.terminos?.some(t => t.length > 1) ? ' Se probaron variantes: ' + esc(cor.terminos.flat().join(', ')) : ''}</div>`; return; }
@@ -111,7 +185,7 @@ export function tarjetaRegistro(t, r, q) {
     case 'equipos': cuerpo = `<div class="t">${rs(r.nombre)}</div><div class="d">${rs([r.fabricante, r.modelo, r.serie].filter(Boolean).join(' · '))}</div>`; break;
   }
   const c = t === 'contradicciones' ? chipCita(r.cita_a, r.evidencia_a) + ' ' + chipCita(r.cita_b, r.evidencia_b) : cita(r);
-  return `<div class="hoja" style="padding:10px 12px;margin-bottom:8px"><div class="pequeno mudo" style="font-family:var(--f-tit);font-weight:600">${esc(NOMBRE_TABLA[t])}</div>${cuerpo}<div style="margin-top:6px">${c}</div></div>`;
+  return `<div class="hoja tarjeta-reg" data-area="${esc(r.area || '')}"><div class="tabla-nom">${esc(NOMBRE_TABLA[t])}</div>${cuerpo}<div style="margin-top:8px">${c}</div></div>`;
 }
 
 // ------------------------------------------------------------------ SISTEMAS Y EQUIPOS
@@ -120,8 +194,8 @@ export function equipos(cont, params) {
   const area = params.get('area') || '';
   const lista = D.sistemas.filter(s => !area || s.area === area);
   cont.innerHTML = `<div class="cabecera"><div><h1>Sistemas</h1><p>Cada sistema reúne lo que dicen sus documentos: materiales, repuestos, condiciones, mantenimiento, reglas y contradicciones, con la cita de cada dato.</p></div></div>
-  <div class="filtros">${['', ...Object.keys(AREAS)].map(a => `<a class="etq ${a === area ? 'teal' : 'area'}" href="#/equipos${a ? '?area=' + a : ''}" style="padding:5px 10px">${a ? AREAS[a] : 'Todas las áreas'}</a>`).join('')}<span class="cuenta">${lista.length} sistemas</span></div>
-  <div class="grid-equipos">${lista.map(s => { const tot = Object.values(s.conteo).reduce((a, b) => a + b, 0); return `<a class="hoja eq-card" href="#/sistema/${s.id}"><div>${etqArea(s.area)}</div><h3>${esc(s.nombre)}</h3><div class="meta">${esc(s.descripcion)}</div><div class="conteo"><span><b>${n(tot)}</b> datos verificados</span><span><b>${n(s.documentos)}</b> documentos</span><span><b>${n(s.paginas)}</b> páginas</span></div></a>`; }).join('')}</div>`;
+  <div class="filtro-areas">${['', ...Object.keys(AREAS)].map(a => `<a class="chip-area ${a === area ? 'activo' : ''}" ${a ? `data-area="${a}"` : ''} href="#/equipos${a ? '?area=' + a : ''}">${a ? AREAS[a] : 'Todas las áreas'}</a>`).join('')}<span class="cuenta">${lista.length} sistemas</span></div>
+  <div class="grid-equipos">${lista.map(s => { const tot = Object.values(s.conteo).reduce((a, b) => a + b, 0); return `<a class="hoja eq-card" data-area="${s.area}" href="#/sistema/${s.id}"><div>${etqArea(s.area)}</div><h3>${esc(s.nombre)}</h3><div class="meta">${esc(s.descripcion)}</div><div class="conteo"><span><b data-cuenta="${tot}">${n(tot)}</b> datos</span><span><b>${n(s.documentos)}</b> documentos</span><span><b>${n(s.paginas)}</b> páginas</span></div></a>`; }).join('')}</div>`;
 }
 
 export function equipo(cont, params, id) {
@@ -131,14 +205,15 @@ export function equipo(cont, params, id) {
   const fichas = D.equipos.filter(r => r.sistema === id);
   const docs = D.documentos.filter(d => d.sid === id);
   let filtroEq = params.get('eq') || '';
-  cont.innerHTML = `<div class="cabecera"><div>${etqArea(S.area)}<h1>${esc(S.nombre)}</h1><p>${esc(S.descripcion)}</p></div><a class="boton" href="#/expediente?sistema=${id}">Armar expediente de una pieza</a></div>
+  const totS = Object.values(S.conteo || {}).reduce((a, b) => a + b, 0);
+  cont.innerHTML = `<header class="cab-sistema" data-area="${S.area}"><a class="pequeno" href="#/equipos?area=${S.area}">${esc(AREAS[S.area] || S.area)}</a><h1>${esc(S.nombre)}</h1><p>${esc(S.descripcion)}</p><div class="acciones"><a class="boton" href="#/expediente?sistema=${id}">Armar expediente de una pieza</a><span class="mudo pequeno" style="align-self:center"><b data-cuenta="${totS}">${n(totS)}</b> datos verificados · ${n(docs.length)} documentos</span></div><span class="tuberia" aria-hidden="true"></span></header>
   ${fichas.length ? `<section class="seccion" style="margin-top:0"><h2>Placas y datos de equipo <small>${fichas.length}</small></h2><div class="tabla-env"><table class="tabla"><thead><tr><th>Equipo</th><th>Fabricante y modelo</th><th>Serie</th><th>Capacidad / servicio</th><th>Fuente</th></tr></thead><tbody>${fichas.map((f, i) => `<tr class="${i >= 8 ? 'oculta-placa' : ''}"><td><b>${esc(f.nombre)}</b></td><td>${esc([f.fabricante, f.modelo].filter(Boolean).join(' · '))}</td><td class="cod">${esc(f.serie || '')}</td><td>${esc([f.capacidad, f.servicio_fluido, f.anio].filter(Boolean).join(' · '))}</td><td>${cita(f)}</td></tr>`).join('')}</tbody></table></div>${fichas.length > 8 ? `<p><button type="button" class="boton sec" id="ver-placas">Ver las ${fichas.length} placas</button></p>` : ''}</section>` : ''}
-  <section class="seccion"><h2>Componentes y equipos citados <small>${eqs.length}</small></h2><div class="filtros" id="s-eqs"></div></section>
+  <section class="seccion"><h2>Componentes y equipos citados <small>${eqs.length}</small></h2><p class="mudo pequeno" style="margin-top:-4px">Elige uno para filtrar todo lo de abajo.</p><div class="chips-eq" id="s-eqs"></div></section>
   <div id="s-cuerpo"></div>
   <section class="seccion"><h2>Documentos del sistema <small>${docs.length}</small></h2><details class="hoja" style="padding:10px 14px"><summary>Ver la lista</summary><ul class="pequeno">${docs.map(d => `<li><a href="#/doc/${d.id}">${esc(d.nombre)}</a> <span class="mudo">${d.pages ? d.pages + ' p.' : d.ext}${d.citas ? ' · ' + d.citas + ' citas' : ''}</span></li>`).join('')}</ul></details></section>`;
   const pintarChips = () => {
-    document.getElementById('s-eqs').innerHTML = `<button type="button" class="etq ${!filtroEq ? 'teal' : 'area'}" data-k="" style="padding:5px 10px;border:0;cursor:pointer">Todos</button>` + eqs.map(e => `<button type="button" class="etq ${filtroEq === e.clave ? 'teal' : 'area'}" data-k="${esc(e.clave)}" style="padding:5px 10px;border:0;cursor:pointer">${esc(e.nombre)} <span class="mudo">${e.registros}</span></button>`).join('');
-    document.querySelectorAll('#s-eqs button').forEach(b => b.onclick = () => { filtroEq = b.dataset.k; pintarChips(); pintarCuerpo(); });
+    document.getElementById('s-eqs').innerHTML = `<button type="button" class="${!filtroEq ? 'activo' : ''}" data-k="" aria-pressed="${!filtroEq}">Todos</button>` + eqs.map(e => `<button type="button" class="${filtroEq === e.clave ? 'activo' : ''}" data-k="${esc(e.clave)}" aria-pressed="${filtroEq === e.clave}">${esc(e.nombre)}<small>${e.registros}</small></button>`).join('');
+    document.querySelectorAll('#s-eqs button').forEach(b => b.onclick = () => { filtroEq = b.dataset.k; pintarChips(); pintarCuerpo(); const c = document.getElementById('s-cuerpo'); c.classList.remove('entra'); void c.offsetWidth; c.classList.add('entra'); });
   };
   const pintarCuerpo = () => {
     const de = t => D[t].filter(r => r.sistema === id && (!filtroEq || (r.sistema + '/' + clave(r.equipo || r.equipo_o_fabricante || 'General')) === filtroEq));
@@ -152,8 +227,8 @@ export function equipo(cont, params, id) {
       sec('Condiciones de diseño y operación', conds, tabla([...eqCol, { t: 'Parámetro', v: r => esc(r.parametro) }, { t: 'Valor', v: r => `<b>${esc(r.valor)}</b> ${esc(r.unidad || '')}` }, { t: 'Fuente', v: cita }], conds)) +
       sec('Compatibilidad y reglas de material', comp, tabla([{ t: 'Material', v: r => esc(r.material) }, { t: 'Fluido / químico', v: r => esc(r.quimico_fluido) }, { t: 'Calificación', v: r => etqCalif(r.calificacion) }, { t: 'Condición', v: r => esc(r.concentracion_condicion || '') }, { t: 'Fuente', v: cita }], comp)) +
       sec('Mantenimiento e inspección', mant, tabla([...eqCol, { t: 'Tarea', v: r => esc(r.tarea) }, { t: 'Frecuencia', v: r => esc(r.frecuencia) }, { t: 'Criterio', v: r => esc(r.criterio_aceptacion || '') }, { t: 'Fuente', v: cita }], mant)) +
-      sec('Reglas de homologación y calidad', reg, reg.map(r => `<div class="hoja" style="padding:10px 12px;margin-bottom:8px">${etqTipoRegla(r.tipo)} <span class="mudo pequeno">${esc(r.equipo_o_fabricante || '')}</span><div>${esc(r.regla)}</div><div style="margin-top:6px">${cita(r)}</div></div>`).join('')) +
-      sec('Seguridad y permisos', seg, seg.map(r => `<div class="hoja" style="padding:10px 12px;margin-bottom:8px"><b>${esc(r.riesgo_o_requisito)}</b> — ${esc(r.detalle)}<div style="margin-top:6px">${cita(r)}</div></div>`).join('')) +
+      sec('Reglas de homologación y calidad', reg, reg.map(r => `<div class="hoja tarjeta-reg">${etqTipoRegla(r.tipo)} <span class="mudo pequeno">${esc(r.equipo_o_fabricante || '')}</span><div>${esc(r.regla)}</div><div style="margin-top:6px">${cita(r)}</div></div>`).join('')) +
+      sec('Seguridad y permisos', seg, seg.map(r => `<div class="hoja tarjeta-reg"><b>${esc(r.riesgo_o_requisito)}</b> — ${esc(r.detalle)}<div style="margin-top:6px">${cita(r)}</div></div>`).join('')) +
       sec('Contradicciones documentadas', contra, contra.map(tarjetaContra).join(''));
   };
   pintarChips(); pintarCuerpo();
@@ -203,10 +278,17 @@ export function compatibilidad(cont) {
   const celda = (m, q) => tablas.filter(r => r.material === m && r.quimico_fluido === q);
   cont.innerHTML = `<div class="cabecera"><div><h1>Compatibilidad química</h1><p>La matriz viene de las tablas de compatibilidad incluidas en los proyectos (calificación A–E). Debajo, las reglas de material por fluido que dan los fabricantes. Pulsa una celda para ver la fuente.</p></div></div>
   <div class="leyenda">${['A', 'B', 'C', 'D', 'E'].map(etqCalif).join(' ')}</div>
-  <div class="tabla-env ajuste"><table class="matriz"><thead><tr><th>Material</th>${qs.map(q => `<th>${esc(q)}</th>`).join('')}</tr></thead><tbody>${mats.map(m => `<tr><th>${esc(m)}</th>${qs.map(q => { const c = celda(m, q); if (!c.length) return '<td></td>'; const k = c[0].calificacion.toUpperCase(); return `<td class="${k.toLowerCase()}"><button type="button" class="cita" data-doc="${esc(c[0].cita.id)}" data-pag="${esc(c[0].cita.pagina)}" data-ev="${esc(c[0].evidencia)}" title="${esc(c[0].concentracion_condicion || '')}">${k}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="tabla-env ajuste"><table class="matriz"><thead><tr><th>Material</th>${qs.map((q, j) => `<th data-c="${j}">${esc(q)}</th>`).join('')}</tr></thead><tbody>${mats.map((m, i) => `<tr><th data-f="${i}">${esc(m)}</th>${qs.map((q, j) => { const c = celda(m, q); if (!c.length) return `<td data-f="${i}" data-c="${j}"></td>`; const k = c[0].calificacion.toUpperCase(); return `<td class="${k.toLowerCase()}" data-f="${i}" data-c="${j}"><button aria-label="${esc(m)} con ${esc(q)}: ${k}"  type="button" class="cita" data-doc="${esc(c[0].cita.id)}" data-pag="${esc(c[0].cita.pagina)}" data-ev="${esc(c[0].evidencia)}" title="${esc(c[0].concentracion_condicion || '')}">${k}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
   <section class="seccion" id="cruce"></section>
   <section class="seccion"><h2>Reglas de material por fluido <small>${rows.length - tablas.length}</small></h2><div id="comp-reglas"></div></section>`;
   pintarCruce(tablas);
+  // mira cruzada: al pasar sobre una celda se resaltan su material y su químico
+  const mz = cont.querySelector('.matriz');
+  mz.addEventListener('mouseover', e => {
+    const td = e.target.closest('td'); mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz'));
+    if (!td) return; mz.querySelector(`tbody th[data-f="${td.dataset.f}"]`)?.classList.add('cruz'); mz.querySelector(`thead th[data-c="${td.dataset.c}"]`)?.classList.add('cruz');
+  });
+  mz.addEventListener('mouseleave', () => mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz')));
   tablaFiltrable({ nombreCSV: 'atlas-compatibilidad', cont: document.getElementById('comp-reglas'), filas: rows.filter(r => !tablas.includes(r)), filtros: [{ etiqueta: 'Área', valor: r => r.area, mostrar: v => AREAS[v] }],
     columnas: [{ t: 'Material', v: r => `<b>${esc(r.material)}</b>` }, { t: 'Fluido o químico', v: r => esc(r.quimico_fluido) }, { t: 'Calificación / regla', v: r => esc(r.calificacion) }, { t: 'Condición', v: r => esc(r.concentracion_condicion || '') }, { t: 'Equipo', cls: 'eq', v: r => esc(r.equipo || '') }, { t: 'Fuente', v: cita }] });
 }
@@ -250,11 +332,11 @@ export function tarjetaContra(r) {
   ${r.nota ? `<div class="nota">${esc(r.nota)}</div>` : ''}</div>`;
 }
 export function contradicciones(cont) {
-  cont.innerHTML = `<div class="cabecera"><div><h1>Contradicciones entre documentos</h1><p>Dos fuentes dicen cosas distintas del mismo equipo. Ambas evidencias están verificadas. Atlas no decide cuál es la correcta: eso lo resuelve una verificación en campo o el dueño del documento.</p></div></div><div class="filtros" id="cf"></div><div id="cl"></div>`;
+  cont.innerHTML = `<div class="cabecera"><div><h1>Contradicciones entre documentos</h1><p>Dos fuentes dicen cosas distintas del mismo equipo. Ambas evidencias están verificadas. Atlas no decide cuál es la correcta: eso lo resuelve una verificación en campo o el dueño del documento.</p></div></div><div class="filtro-areas" id="cf"></div><div id="cl"></div>`;
   const areas = ['', ...new Set(D.contradicciones.map(r => r.area))];
   let area = '';
   const pintar = () => {
-    document.getElementById('cf').innerHTML = areas.map(a => `<button type="button" class="etq ${a === area ? 'teal' : 'area'}" data-a="${a}" style="padding:5px 10px;border:0;cursor:pointer">${a ? AREAS[a] : 'Todas'}</button>`).join('');
+    document.getElementById('cf').innerHTML = areas.map(a => `<button type="button" class="chip-area ${a === area ? 'activo' : ''}" ${a ? `data-area="${a}"` : ''} data-a="${a}" aria-pressed="${a === area}">${a ? AREAS[a] : 'Todas'} <small class="mudo">${D.contradicciones.filter(r => !a || r.area === a).length}</small></button>`).join('');
     document.getElementById('cl').innerHTML = D.contradicciones.filter(r => !area || r.area === area).map(tarjetaContra).join('') || '<div class="vacio">Sin registros.</div>';
     document.querySelectorAll('#cf button').forEach(b => b.onclick = () => { area = b.dataset.a; pintar(); });
   };
@@ -377,7 +459,7 @@ export function banco(cont) {
     const out = document.getElementById('res-prueba');
     let docOk = 0, pagOk = 0, corpusOk = 0, hecho = 0;
     const total = D.preguntas.length;
-    out.innerHTML = `<div class="hoja" style="padding:14px"><div class="barra"><div id="bar" style="width:0"></div></div><div class="pequeno mudo" id="bar-t" style="margin-top:6px">0 de ${total}</div></div>`;
+    out.innerHTML = `<div class="hoja" style="padding:14px"><div class="barra-prog"><div id="bar" style="width:0"></div></div><div class="pequeno mudo" id="bar-t" style="margin-top:6px">0 de ${total}</div></div>`;
     const fallos = [];
     for (const p of D.preguntas) {
       const regs = buscarRegistros(p.pregunta, 5, { excluir: ['preguntas'] });
@@ -391,13 +473,14 @@ export function banco(cont) {
       document.getElementById('bar-t').textContent = `${hecho} de ${total}`;
       if (hecho % 10 === 0) await new Promise(r => setTimeout(r, 0));
     }
-    const pct = x => Math.round(100 * x / total) + ' %';
+    const pct = x => `<span data-cuenta="${Math.round(100 * x / total)}">${Math.round(100 * x / total)}</span> %`;
     out.innerHTML = `<div class="resultado-prueba">
       <div class="hoja"><b>${pct(docOk)}</b><span class="pequeno mudo">Registros: documento correcto entre los 5 primeros</span></div>
       <div class="hoja"><b>${pct(pagOk)}</b><span class="pequeno mudo">Registros: documento y página exactos</span></div>
       ${D.textoCompleto ? `<div class="hoja"><b>${pct(corpusOk)}</b><span class="pequeno mudo">Texto completo: el documento citado entre las 10 primeras páginas</span></div>` : ''}
     </div>${fallos.length ? `<details class="hoja" style="padding:10px 14px;margin-bottom:14px"><summary>Preguntas que el buscador de registros no resolvió (${fallos.length})</summary><ul>${fallos.map(p => `<li class="pequeno">${esc(p.pregunta)}</li>`).join('')}</ul></details>` : ''}
     <p class="pequeno mudo">La prueba corre en tu navegador con el mismo buscador de la barra superior. Mide recuperación (si el sistema lleva a la fuente correcta), no redacción. Las preguntas se escribieron a partir de los mismos documentos, así que el resultado es optimista frente a preguntas nuevas: sirve para detectar regresiones cuando cambie la base.</p>`;
+    animarCifras(out);
   };
 }
 
@@ -447,13 +530,13 @@ export function verificacion(cont) {
   const V = D.verificacion;
   const filas = Object.entries(V.por_archivo || {}).map(([t, c]) => { const rs = D[t] || []; const ex = rs.filter(r => r.verificacion === 'exacta').length; return { t, c, ex, ap: rs.length - ex }; });
   cont.innerHTML = `<div class="cabecera"><div><h1>Cómo se verifica cada dato</h1><p>La integridad del Atlas no depende de que alguien confíe en el resumen: depende de que cada registro pueda rastrearse hasta una frase de un documento. Así funciona.</p></div></div>
-  <div class="grid-3">
-    <div class="hoja acceso"><h3>1. Extracción</h3><p>Los ${n(V.documentos)} PDF, Word y Excel se convirtieron a texto página por página. Las ${n(V.paginas_ocr)} páginas escaneadas pasaron por reconocimiento óptico (OCR) en español e inglés.</p></div>
-    <div class="hoja acceso"><h3>2. Registro con evidencia</h3><p>Cada dato se escribió como un registro con su documento, su página y una frase copiada literalmente de esa página: la <b>evidencia</b>. Sin evidencia no hay registro.</p></div>
-    <div class="hoja acceso"><h3>3. Comprobación de la evidencia</h3><p>Un script abre la página citada y busca la evidencia. Coincidencia literal: <b>exacta</b>. Si solo coincide el 90 % de las palabras (típico en OCR): <b>aproximada</b>, marcada con ≈. Si no aparece: el registro se descarta.</p></div>
-    <div class="hoja acceso"><h3>4. Control de cifras</h3><p>Cada número de los campos de datos (presiones, temperaturas, números de parte, normas, cantidades) debe aparecer en la página citada. Las conversiones o cálculos propios van aparte, en «nota», marcados como inferencia. Si una cifra no está en la fuente, el registro se descarta.</p></div>
-    <div class="hoja acceso"><h3>5. Sin credenciales</h3><p>Algunos manuales publican contraseñas o códigos de acceso de fábrica. Esos valores se reemplazaron por «[clave omitida]» en todo el texto publicado (${n(V.redacciones || 0)} reemplazos) y ningún registro los contiene.</p></div>
-    <div class="hoja acceso"><h3>6. Verificación independiente</h3><p>El repositorio incluye <code>herramientas/verificar.py</code>: repite la comprobación contra el texto de los documentos. ${D.textoCompleto ? 'Cualquiera con esta versión puede correrlo.' : 'Esta versión pública no trae ese texto, así que se corre sobre la versión interna.'}</p></div>
+  <div class="metodo">
+    <div><h3>Extracción</h3><p>Los ${n(V.documentos)} PDF, Word y Excel se convirtieron a texto página por página. Las ${n(V.paginas_ocr)} páginas escaneadas pasaron por reconocimiento óptico (OCR) en español e inglés.</p></div>
+    <div><h3>Registro con evidencia</h3><p>Cada dato se escribió como un registro con su documento, su página y una frase copiada literalmente de esa página: la <b>evidencia</b>. Sin evidencia no hay registro.</p></div>
+    <div><h3>Comprobación de la evidencia</h3><p>Un script abre la página citada y busca la evidencia. Coincidencia literal: <b>exacta</b>. Si solo coincide el 90 % de las palabras (típico en OCR): <b>aproximada</b>, marcada con ≈. Si no aparece: el registro se descarta.</p></div>
+    <div><h3>Control de cifras</h3><p>Cada número de los campos de datos (presiones, temperaturas, números de parte, normas, cantidades) debe aparecer en la página citada. Las conversiones o cálculos propios van aparte, en «nota», marcados como inferencia. Si una cifra no está en la fuente, el registro se descarta.</p></div>
+    <div><h3>Sin credenciales</h3><p>Algunos manuales publican contraseñas o códigos de acceso de fábrica. Esos valores se reemplazaron por «[clave omitida]» en todo el texto publicado (${n(V.redacciones || 0)} reemplazos) y ningún registro los contiene.</p></div>
+    <div><h3>Verificación independiente</h3><p>El repositorio incluye <code>herramientas/verificar.py</code>: repite la comprobación contra el texto de los documentos. ${D.textoCompleto ? 'Cualquiera con esta versión puede correrlo.' : 'Esta versión pública no trae ese texto, así que se corre sobre la versión interna.'}</p></div>
   </div>
   <section class="seccion"><h2>Resultado de la última verificación <small>${esc(V.fecha)}</small></h2>
   <div class="tabla-env"><table class="tabla"><thead><tr><th>Tabla</th><th>Registros</th><th>Exactos</th><th>Aproximados</th></tr></thead><tbody>${filas.map(f => `<tr><td>${esc(NOMBRE_TABLA[f.t] || f.t)}</td><td>${n(f.c)}</td><td>${n(f.ex)}</td><td>${n(f.ap)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${n(V.registros)}</b></td><td><b>${n(V.exactos)}</b></td><td><b>${n(V.aproximados)}</b></td></tr></tbody></table></div>

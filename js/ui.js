@@ -15,7 +15,33 @@ export function evid(r) {
   const ev = r.evidencia || r.evidencia_a;
   return ev ? `<div class="evid">«${esc(ev)}»</div>` : '';
 }
-export function etqArea(a) { return `<span class="etq area">${esc(AREAS[a] || a)}</span>`; }
+export function etqArea(a) { return `<span class="etq area" data-area="${esc(a)}">${esc(AREAS[a] || a)}</span>`; }
+
+// aviso flotante breve (confirma una acción)
+let tAviso;
+export function aviso(txt) {
+  const el = document.getElementById('aviso'); if (!el) return;
+  el.textContent = txt; el.classList.add('visible');
+  clearTimeout(tAviso); tAviso = setTimeout(() => el.classList.remove('visible'), 1800);
+}
+
+// cifras que cuentan hasta su valor cuando aparecen (respeta movimiento reducido)
+export function animarCifras(raiz = document) {
+  const els = [...raiz.querySelectorAll('[data-cuenta]')];
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fmt = v => Math.round(v).toLocaleString('es-CO');
+  for (const el of els) {
+    const fin = +el.dataset.cuenta; const ret = +(el.dataset.retraso || 0);
+    if (quieto || !fin) { el.textContent = fmt(fin); continue; }
+    el.textContent = '0';
+    const dur = 1100 + Math.min(900, Math.log10(fin + 1) * 220);
+    setTimeout(() => {
+      const t0 = performance.now();
+      const paso = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = fmt(fin * (1 - Math.pow(1 - k, 4))); if (k < 1) requestAnimationFrame(paso); };
+      requestAnimationFrame(paso);
+    }, ret);
+  }
+}
 export function etqCalif(c) {
   const k = String(c || '').trim().toUpperCase();
   const cls = ['A', 'B', 'C', 'D', 'E'].includes(k) ? k.toLowerCase() : 'n';
@@ -40,7 +66,7 @@ export async function abrirFuente(docId, pagina, evidencia) {
   let txt = null;
   try { txt = await textoPagina(docId, +pagina || 0); } catch (e) { txt = null; }
   if (txt == null && !D.textoCompleto) {
-    T.innerHTML = `<div style="font-family:var(--f-tex);font-size:14px;white-space:normal">${evidencia ? `<p><b>Frase del documento</b> (verificada contra el texto de esta página):</p><div class="evid" style="font-size:15px">«${esc(evidencia)}»</div>` : ''}<p style="margin-top:16px">Esta versión pública no incluye el texto completo de los manuales. Para leer la página entera, abre el archivo original en la carpeta de la planta:</p><p class="mono pequeno" style="word-break:break-all">${esc(d ? d.path : docId)}</p><p>Página <b>${+pagina || '(archivo sin páginas)'}</b>.</p></div>`;
+    T.innerHTML = `<div class="fuente-publica">${evidencia ? `<p><b>Frase del documento</b>, verificada contra el texto de esta página:</p><div class="evid">«${esc(evidencia)}»</div>` : ''}<p style="margin-top:18px">Esta versión pública no incluye el texto completo de los manuales. Para leer la página entera, abre el archivo original en la carpeta de la planta:</p><p class="mono pequeno" style="word-break:break-all">${esc(d ? d.path : docId)}</p><p>Página <b>${+pagina || '(archivo sin páginas)'}</b>.</p></div>`;
   }
   else if (txt == null) { T.textContent = 'No se encontró el texto de esta página.'; }
   else {
@@ -58,7 +84,7 @@ export async function abrirFuente(docId, pagina, evidencia) {
     (d && D.textoCompleto ? `<a href="#/doc/${d.id}?p=${+pagina || 0}" class="boton sec" style="padding:4px 9px;font-size:12.5px">Abrir documento completo</a>` : '') +
     (evidencia ? `<button type="button" id="copiar-cita">Copiar cita</button>` : '');
   const b = document.getElementById('copiar-cita');
-  if (b) b.onclick = () => { navigator.clipboard?.writeText(`«${evidencia}» — ${d ? d.path : docId}, pág. ${pagina}`); b.textContent = 'Copiada'; };
+  if (b) b.onclick = () => { navigator.clipboard?.writeText(`«${evidencia}» — ${d ? d.path : docId}, pág. ${pagina}`); b.textContent = 'Cita copiada'; aviso('Cita copiada al portapapeles'); };
 }
 export function cerrarFuente() { panel().classList.remove('abierto'); }
 
@@ -101,7 +127,7 @@ export function tablaFiltrable({ cont, filas, columnas, filtros = [], texto = tr
   const estado = { q: '', f: {} };
   const tools = document.createElement('div'); tools.className = 'filtros';
   if (texto) {
-    const inp = document.createElement('input'); inp.type = 'search'; inp.placeholder = 'Filtrar…';
+    const inp = document.createElement('input'); inp.type = 'search'; inp.placeholder = 'Filtrar en todas las columnas'; inp.setAttribute('aria-label', 'Filtrar la tabla');
     inp.oninput = () => { estado.q = norm(inp.value); pintar(); }; tools.appendChild(inp);
   }
   for (const f of filtros) {
@@ -114,7 +140,7 @@ export function tablaFiltrable({ cont, filas, columnas, filtros = [], texto = tr
   }
   const cuenta = document.createElement('span'); cuenta.className = 'cuenta'; tools.appendChild(cuenta);
   const csv = document.createElement('button'); csv.type = 'button'; csv.className = 'boton sec no-imprimir'; csv.textContent = 'Descargar CSV'; csv.style.padding = '6px 12px';
-  csv.onclick = () => descargarCSV(actuales, nombreCSV || 'atlas'); tools.appendChild(csv);
+  csv.onclick = () => { descargarCSV(actuales, nombreCSV || 'atlas'); aviso(`CSV descargado: ${actuales.length} filas`); }; tools.appendChild(csv);
   let actuales = filas;
   const env = document.createElement('div'); env.className = 'tabla-env';
   cont.appendChild(tools); cont.appendChild(env);
@@ -123,8 +149,8 @@ export function tablaFiltrable({ cont, filas, columnas, filtros = [], texto = tr
     for (const f of filtros) { const v = estado.f[f.etiqueta]; if (v) rs = rs.filter(r => String(f.valor(r)) === v); }
     if (estado.q) { const toks = estado.q.split(/\s+/).filter(Boolean); rs = rs.filter(r => { const t = norm(JSON.stringify(r)); return toks.every(tk => t.includes(tk)); }); }
     actuales = rs;
-    cuenta.textContent = `${rs.length} de ${filas.length}`;
-    if (!rs.length) { env.innerHTML = `<div class="vacio">${esc(vacio)}</div>`; return; }
+    cuenta.textContent = `${rs.length.toLocaleString('es-CO')} de ${filas.length.toLocaleString('es-CO')}`;
+    if (!rs.length) { env.innerHTML = `<div class="vacio">${esc(vacio)} Prueba con menos palabras o quita un filtro.</div>`; return; }
     const LIM = 400;
     env.innerHTML = `<table class="tabla"><thead><tr>${columnas.map(c => `<th>${esc(c.t)}</th>`).join('')}</tr></thead><tbody>${rs.slice(0, LIM).map(r => `<tr>${columnas.map(c => `<td class="${c.cls || ''}">${c.v(r)}</td>`).join('')}</tr>`).join('')}</tbody></table>` +
       (rs.length > LIM ? `<div class="vacio">Se muestran ${LIM} de ${rs.length}. Afina el filtro para ver el resto.</div>` : '');
