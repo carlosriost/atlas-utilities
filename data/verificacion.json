@@ -26,13 +26,13 @@
  "terminos_indexados": 145597,
  "texto_completo": false,
  "externos": {
-  "registros": 40,
+  "registros": 46,
   "por_tabla": {
-   "compatibilidad": 18,
-   "reglas": 22,
+   "compatibilidad": 21,
+   "reglas": 25,
    "fichas": 0
   },
-  "fuentes": 6,
+  "fuentes": 8,
   "fecha": "2026-12-22",
   "metodo": "Cita literal copiada de la fuente y confirmada en una segunda lectura independiente de la misma página."
  }
