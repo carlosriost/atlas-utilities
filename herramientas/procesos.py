@@ -222,7 +222,11 @@ def main():
         if re.search(r'ambiente|ambient|sitio|altura|almacen|storage|transporte|\bsensor|electr[oó]nic|display|pantalla|motor', r.get('parametro') or '', re.I):
             continue
         directo = procesos_de(r.get('parametro'))
+        # el valor también dice de qué fluido se trata ("Tipo de agua: Agua residual …")
+        por_valor = procesos_de(str(r.get('valor') or ''))
+        if por_valor and not directo: directo = por_valor
         procs = [p for p in (directo or SISTEMA_PROC.get(r.get('sistema'), [])) if r.get('sistema') in PROC_SISTEMAS[p]]
+        if 'agua-residual' in por_valor and 'agua' in procs: procs.remove('agua')
         clave = bool(re.search(r'dise[ñn]o|design|m[aá]x|trabajo|operaci|working', r.get('parametro') or '', re.I))
         for p in procs:
             P[p]['condiciones'].append({'id': r['id'], 'k': clave, 'f': bool(directo)})

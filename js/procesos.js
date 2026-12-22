@@ -115,7 +115,8 @@ function alternativas(p, fam) {
 
 // "Puede reemplazarlo": materiales del mismo tipo que alguna fuente da como aptos en este proceso
 function reemplazos(p, fam) {
-  if (!fam || fam.id === 'otro') return '';
+  if (!fam) return '';
+  if (fam.id === 'otro') return `<div class="reemplazos"><p class="pequeno mudo">Este material no se pudo ubicar en una familia (por ejemplo, un nombre comercial sin composición), así que Atlas no propone reemplazos. Revisa la fuente de cada pieza.</p></div>`;
   const alt = alternativas(p, fam);
   const v = veredicto(p, fam.id);
   return `<div class="reemplazos"><p class="pequeno"><b>Puede reemplazarlo en ${esc(p.nombre.toLowerCase())}</b>${v.estado === 'no' ? ' <span class="rojo-t">· este material no es recomendado aquí</span>' : ''}</p>${alt.length ? `<div class="chips-mat">${alt.map(a => `<a class="chip-mat v-${a.estado}-b" href="#/procesos?m=${encodeURIComponent(a.nombre)}" title="${esc(TXT_V[a.estado])}"><span class="ver-ico mini v-${a.estado}">${ICONO_V[a.estado]}</span>${esc(a.nombre)}</a>`).join('')}</div><p class="pequeno mudo" style="margin:4px 0 0">✓ según fuente; ● la planta ya lo usa en este proceso. Es una opción para contingencia: confirma presión y temperatura y apruébalo con ingeniería.</p>` : '<p class="pequeno mudo">Ninguna fuente da un reemplazo del mismo tipo para este proceso. Está en la lista de información por pedir.</p>'}</div>`;
