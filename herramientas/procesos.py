@@ -110,6 +110,7 @@ FAMILIAS = [
     ('fundicion-ductil', 'Fundición dúctil', 'metal', ['fundición dúctil', 'nodular', 'ductile iron', 'ggg40'], r'd[uú]ctil|ductile|nodular|\bggg|a536|gjs'),
     ('aleado', 'Acero aleado (pernos B7, L7)', 'metal', ['b7', 'a193', 'l7', 'a320', '2h', 'grado 8'], r'a193|\bb7\b|\bb16\b|a320|\bl7\b|a194|\b2h\b|grado 8|grade 8|8\.8|10\.9|42crmo'),
     ('acero-carbono', 'Acero al carbono', 'metal', ['acero al carbono', 'acero', 'carbon steel', 'a105', 'a106', 'a53', 'wcb', 'a36'], r'acero al carbono|carbon steel|a105|a106|\ba53\b|a216|\bwcb\b|\ba36\b|sa-?516|a516|a234|\bwpb\b|st ?37|s235|s275|a285|a515|\bacero\b|\bsteel\b'),
+    ('galvanizado', 'Acero galvanizado', 'metal', ['galvanizado', 'galvanized', 'zinc'], r'galvaniz|\bzinc\b|\bzinc-coated'),
     ('cobre', 'Cobre, bronce y latón', 'metal', ['cobre', 'bronce', 'latón', 'copper', 'bronze', 'brass'], r'bronce|bronze|lat[oó]n|brass|\bcobre|copper|cuni|gunmetal'),
     ('aluminio', 'Aluminio', 'metal', ['aluminio', 'aluminum'], r'alumin'),
     ('niquel', 'Aleaciones de níquel', 'metal', ['hastelloy', 'monel', 'inconel', 'níquel'], r'hastelloy|monel|inconel|n[ií]quel|nickel'),
@@ -124,6 +125,7 @@ def familias_de(texto):
     out = [fid for fid, rx in RX_FAM if rx.search(t)]
     if 'csm' in out and 'pe' in out: out.remove('pe')
     if 'inox' in out and ({'ss304', 'ss316', 'duplex'} & set(out)): out.remove('inox')
+    if 'galvanizado' in out and 'acero-carbono' in out: out.remove('acero-carbono')
     if 'acero-carbono' in out and ({'inox', 'ss304', 'ss316', 'duplex', 'aleado'} & set(out)) and not re.search(r'acero al carbono|carbon steel|a105|a106|a53|wcb|a36|516', t, re.I):
         out.remove('acero-carbono')
     return out
@@ -206,11 +208,12 @@ def main():
     # 3) reglas y seguridad que mencionan el proceso
     for t in ['reglas_homologacion', 'seguridad']:
         for r in T[t]:
-            texto = ' '.join(str(r.get(k) or '') for k in ('regla', 'riesgo_o_requisito', 'detalle', 'equipo_o_fabricante'))
-            procs = procesos_de(texto)
-            fuerte = r.get('tipo') in ('solo original', 'modificacion prohibida') or ALERTA.search(texto)
+            texto = ' '.join(str(r.get(k) or '') for k in ('regla', 'riesgo_o_requisito', 'detalle', 'equipo_o_fabricante', 'proceso'))
+            # una referencia externa se ubica solo por el proceso que declara (o el químico de la ficha), no por su texto
+            procs = procesos_de(r.get('proceso') or r.get('equipo') or '') if r.get('fuente_tipo') == 'externa' else procesos_de(texto)
+            fuerte = r.get('fuente_tipo') == 'externa' or r.get('tipo') in ('solo original', 'modificacion prohibida') or ALERTA.search(texto)
             for p in procs:
-                if fuerte: P[p]['alertas'].append({'t': t, 'id': r['id'], 'fams': familias_de(texto)})
+                if fuerte: P[p]['alertas'].append({'t': t, 'id': r['id'], 'fams': familias_de(texto), **({'x': 1} if r.get('fuente_tipo') == 'externa' else {})})
 
     # 4) condiciones de presión y temperatura del proceso
     for r in T['condiciones']:

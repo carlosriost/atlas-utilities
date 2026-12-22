@@ -24,5 +24,16 @@
  "paginas_citadas": 1378,
  "docs_citados": 357,
  "terminos_indexados": 145597,
- "texto_completo": false
+ "texto_completo": false,
+ "externos": {
+  "registros": 40,
+  "por_tabla": {
+   "compatibilidad": 18,
+   "reglas": 22,
+   "fichas": 0
+  },
+  "fuentes": 6,
+  "fecha": "2026-12-22",
+  "metodo": "Cita literal copiada de la fuente y confirmada en una segunda lectura independiente de la misma página."
+ }
 }
