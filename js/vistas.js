@@ -2,6 +2,7 @@
 import { D, esc, norm, clave, AREAS, documentoCompleto } from './datos.js';
 import { chipCita, evid, etqArea, etqCalif, etqTipoRegla, tablaFiltrable, buscarAprox, aviso, animarCifras } from './ui.js';
 import { buscarRegistros, buscarCorpus, fragmento, resaltar, NOMBRE_TABLA, tokens } from './busqueda.js';
+import { matrizCompat } from './procesos.js';
 
 const cita = r => chipCita(r.cita, r.evidencia, r.verificacion === 'aproximada');
 const n = x => (x ?? 0).toLocaleString('es-CO');
@@ -272,24 +273,15 @@ export function reglas(cont) {
 // ------------------------------------------------------------------ COMPATIBILIDAD
 export function compatibilidad(cont) {
   const rows = D.compatibilidad;
-  const tablas = rows.filter(r => /^[A-E]$/i.test(String(r.calificacion).trim()));
-  const mats = [...new Set(tablas.map(r => r.material))].sort((a, b) => a.localeCompare(b));
-  const qs = [...new Set(tablas.map(r => r.quimico_fluido))].sort((a, b) => a.localeCompare(b));
-  const celda = (m, q) => tablas.filter(r => r.material === m && r.quimico_fluido === q);
-  cont.innerHTML = `<div class="cabecera"><div><h1>Compatibilidad química</h1><p>La matriz viene de las tablas de compatibilidad incluidas en los proyectos (calificación A–E). Debajo, las reglas de material por fluido que dan los fabricantes. Pulsa una celda para ver la fuente.</p></div></div>
-  <div class="leyenda">${['A', 'B', 'C', 'D', 'E'].map(etqCalif).join(' ')}</div>
-  <div class="tabla-env ajuste"><table class="matriz"><thead><tr><th>Material</th>${qs.map((q, j) => `<th data-c="${j}">${esc(q)}</th>`).join('')}</tr></thead><tbody>${mats.map((m, i) => `<tr><th data-f="${i}">${esc(m)}</th>${qs.map((q, j) => { const c = celda(m, q); if (!c.length) return `<td data-f="${i}" data-c="${j}"></td>`; const k = c[0].calificacion.toUpperCase(); return `<td class="${k.toLowerCase()}" data-f="${i}" data-c="${j}"><button aria-label="${esc(m)} con ${esc(q)}: ${k}"  type="button" class="cita" data-doc="${esc(c[0].cita.id)}" data-pag="${esc(c[0].cita.pagina)}" data-ev="${esc(c[0].evidencia)}" title="${esc(c[0].concentracion_condicion || '')}">${k}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+  const tablas = rows.filter(r => r.fuente_tipo !== 'externa' && /^[A-E]$/i.test(String(r.calificacion).trim()));
+  const ext = rows.filter(r => r.fuente_tipo === 'externa').length;
+  cont.innerHTML = `<div class="cabecera"><div><h1>Compatibilidad</h1><p>Material contra fluido para los 12 procesos de la planta. Cada celda junta lo que dicen los documentos de la planta${ext ? ` y ${n(ext)} datos de referencias externas oficiales` : ''}. Pulsa una celda para ver las fuentes y las alternativas.</p></div></div>
+  <div id="matriz-compat"></div>
   <section class="seccion" id="cruce"></section>
-  <section class="seccion"><h2>Reglas de material por fluido <small>${rows.length - tablas.length}</small></h2><div id="comp-reglas"></div></section>`;
+  <section class="seccion"><h2>Todos los datos de compatibilidad <small>${n(rows.length)}</small></h2><div id="comp-reglas"></div></section>`;
+  matrizCompat(document.getElementById('matriz-compat'));
   pintarCruce(tablas);
-  // mira cruzada: al pasar sobre una celda se resaltan su material y su químico
-  const mz = cont.querySelector('.matriz');
-  mz.addEventListener('mouseover', e => {
-    const td = e.target.closest('td'); mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz'));
-    if (!td) return; mz.querySelector(`tbody th[data-f="${td.dataset.f}"]`)?.classList.add('cruz'); mz.querySelector(`thead th[data-c="${td.dataset.c}"]`)?.classList.add('cruz');
-  });
-  mz.addEventListener('mouseleave', () => mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz')));
-  tablaFiltrable({ nombreCSV: 'atlas-compatibilidad', cont: document.getElementById('comp-reglas'), filas: rows.filter(r => !tablas.includes(r)), filtros: [{ etiqueta: 'Área', valor: r => r.area, mostrar: v => AREAS[v] }],
+  tablaFiltrable({ nombreCSV: 'atlas-compatibilidad', cont: document.getElementById('comp-reglas'), filas: rows, filtros: [{ etiqueta: 'Origen', valor: r => r.fuente_tipo === 'externa' ? 'externa' : 'planta', mostrar: v => v === 'externa' ? 'Referencias externas' : 'Documentos de la planta' }, { etiqueta: 'Área', valor: r => r.area, mostrar: v => AREAS[v] || v }],
     columnas: [{ t: 'Material', v: r => `<b>${esc(r.material)}</b>` }, { t: 'Fluido o químico', v: r => esc(r.quimico_fluido) }, { t: 'Calificación / regla', v: r => esc(r.calificacion) }, { t: 'Condición', v: r => esc(r.concentracion_condicion || '') }, { t: 'Equipo', cls: 'eq', v: r => esc(r.equipo || '') }, { t: 'Fuente', v: cita }] });
 }
 
@@ -495,7 +487,7 @@ export function documentos(cont) {
     document.getElementById('d-arbol').innerHTML = Object.entries(porArea).map(([a, sis]) => Object.entries(sis).map(([s, ds]) => {
       const f = ds.filter(d => !q || norm(d.path).includes(q));
       if (!f.length) return '';
-      return `<details ${q ? 'open' : ''}><summary>${esc(AREAS[a])} · ${esc(s)} <span class="n">${f.length}</span></summary><ul>${f.map(d => `<li><a href="#/doc/${d.id}">${esc(d.nombre)}</a> <span class="n">${d.pages ? d.pages + ' p.' : d.ext}${d.ocr_pages ? ' · ' + d.ocr_pages + ' OCR' : ''}${d.citas ? ' [' + d.citas + ']' : ''}</span></li>`).join('')}</ul></details>`;
+      return `<details ${q ? 'open' : ''}><summary>${esc(AREAS[a] || a)}${s && s !== 'undefined' ? ' · ' + esc(s) : ''} <span class="n">${f.length}</span></summary><ul>${f.map(d => `<li><a href="#/doc/${d.id}">${esc(d.nombre)}</a> <span class="n">${d.externo ? esc(d.organizacion || 'web') : d.pages ? d.pages + ' p.' : d.ext}${d.ocr_pages ? ' · ' + d.ocr_pages + ' OCR' : ''}${d.citas ? ' [' + d.citas + ']' : ''}</span></li>`).join('')}</ul></details>`;
     }).join('')).join('');
   };
   document.getElementById('d-q').oninput = pintar; pintar();
@@ -511,6 +503,7 @@ export async function documento(cont, params, id) {
   ${regs.length ? `<section class="seccion"><h2>Registros que citan este documento <small>${regs.length}</small></h2><div id="d-regs">${regs.slice(0, 40).map(x => tarjetaRegistro(x.t, x.r, '')).join('')}</div>${regs.length > 40 ? `<p><button type="button" class="boton sec" id="d-mas">Ver los ${regs.length}</button></p>` : ''}</section>` : ''}`;
   const mas = document.getElementById('d-mas');
   if (mas) mas.onclick = () => { document.getElementById('d-regs').innerHTML = regs.map(x => tarjetaRegistro(x.t, x.r, '')).join(''); mas.remove(); };
+  if (d.externo) { document.querySelector('.visor').innerHTML = `<div class="hoja" style="padding:16px;grid-column:1/-1"><p><span class="etq teal">Referencia externa</span> ${esc(d.organizacion || '')}</p><p><a class="boton" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Abrir la fuente original</a></p><p class="mono pequeno mudo" style="word-break:break-all">${esc(d.url)}</p>${d.leyenda ? `<p class="pequeno"><b>Escala de la fuente:</b> «${esc(d.leyenda)}»</p>` : ''}</div>`; return; }
   if (!D.textoCompleto) { document.querySelector('.visor').innerHTML = `<div class="hoja" style="padding:16px;grid-column:1/-1"><p>Esta versión pública no incluye el texto de los documentos. El archivo original está en la carpeta de la planta:</p><p class="mono pequeno">${esc(d.path)}</p><p class="mudo pequeno">${d.pages ? d.pages + ' páginas' : d.ext}${d.ocr_pages ? ', ' + d.ocr_pages + ' por OCR' : ''}.</p></div>`; return; }
   let doc;
   try { doc = await documentoCompleto(id); } catch (e) { document.getElementById('v-pags').innerHTML = '<div class="vacio pequeno">Sin texto.</div>'; return; }

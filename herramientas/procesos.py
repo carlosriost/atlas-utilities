@@ -156,6 +156,23 @@ SISTEMA_PROC = {'caldera-6': ['vapor'], 'caldera-5': ['vapor'], 'caldera-900': [
                 'haffmans': ['co2'], 'torre-co2': ['co2'], 'ir-e110n': ['aire'], 'fs-curtis': ['aire'], 'secador-ir': ['aire'],
                 'desmineralizador': ['agua'], 'terciario': ['agua'], 'ptar': ['agua-residual']}
 
+# Sistemas que pertenecen a cada proceso. Un material instalado solo cuenta para un proceso si su
+# equipo es de ese proceso (p. ej., una solenoide de aire de la Caldera 6 no es "aire comprimido").
+PROC_SISTEMAS = {
+    'vapor': {'caldera-6', 'caldera-5', 'caldera-900'},
+    'combustibles': {'caldera-6', 'caldera-5', 'caldera-900'},
+    'biogas': {'caldera-5', 'ptar'},
+    'amoniaco': {'mycom-n160', 'mypro', 'haffmans'},
+    'co2': {'haffmans', 'torre-co2', 'mycom-n160'},
+    'aire': {'ir-e110n', 'fs-curtis', 'secador-ir'},
+    'aceites': {'ir-e110n', 'fs-curtis', 'mycom-n160', 'haffmans', 'secador-ir'},
+    'soda': {'desmineralizador', 'terciario', 'ptar'},
+    'acidos': {'desmineralizador', 'terciario', 'ptar'},
+    'cloro': {'desmineralizador', 'terciario', 'ptar'},
+    'agua-residual': {'ptar', 'terciario'},
+    'agua': {'desmineralizador', 'terciario'},
+}
+
 def main():
     T = {t: carga(t) for t in ['materiales', 'compatibilidad', 'condiciones', 'reglas_homologacion', 'seguridad', 'repuestos']}
     P = {p[0]: {'id': p[0], 'nombre': p[1], 'area': p[2], 'descripcion': p[3],
@@ -165,7 +182,7 @@ def main():
     # 1) materiales instalados: proceso × componente × familia
     sin_fam = 0
     for r in T['materiales']:
-        procs = procesos_de(f"{r.get('fluido_servicio') or ''}")
+        procs = [p for p in procesos_de(f"{r.get('fluido_servicio') or ''}") if r.get('sistema') in PROC_SISTEMAS[p]]
         if not procs: continue
         cat = categoria_de(r.get('componente'))
         fams = familias_de(f"{r.get('material') or ''} {r.get('norma_grado') or ''}") or ['otro']
@@ -178,11 +195,11 @@ def main():
     for r in T['compatibilidad']:
         procs = procesos_de(f"{r.get('quimico_fluido') or ''} {r.get('concentracion_condicion') or ''}")
         if not procs: continue
-        v = REVISADO[r['id']] if r['id'] in REVISADO else veredicto(r.get('calificacion'))
+        v = REVISADO[r['id']] if r['id'] in REVISADO else (r.get('lectura') if r.get('lectura') in ('si', 'cuidado', 'no') else veredicto(r.get('calificacion')))
         fams = familias_de(r.get('material'))
         for p in procs:
             if v and fams:
-                for f in fams: P[p]['compat'].append({'f': f, 'v': v, 'id': r['id']})
+                for f in fams: P[p]['compat'].append({'f': f, 'v': v, 'id': r['id'], **({'x': 1} if r.get('fuente_tipo') == 'externa' else {})})
             else:
                 P[p]['notas'].append(r['id'])
 
@@ -202,7 +219,7 @@ def main():
         if re.search(r'ambiente|ambient|sitio|altura|almacen|storage|transporte|\bsensor|electr[oó]nic|display|pantalla|motor', r.get('parametro') or '', re.I):
             continue
         directo = procesos_de(r.get('parametro'))
-        procs = directo or SISTEMA_PROC.get(r.get('sistema'), [])
+        procs = [p for p in (directo or SISTEMA_PROC.get(r.get('sistema'), [])) if r.get('sistema') in PROC_SISTEMAS[p]]
         clave = bool(re.search(r'dise[ñn]o|design|m[aá]x|trabajo|operaci|working', r.get('parametro') or '', re.I))
         for p in procs:
             P[p]['condiciones'].append({'id': r['id'], 'k': clave, 'f': bool(directo)})

@@ -50,6 +50,7 @@ export const AREAS = {
   maquinaria: 'Frío, CO₂ y aire comprimido',
   residuales: 'Aguas residuales',
   desmineralizador: 'Desmineralizador',
+  externo: 'Referencias externas',
 };
 
 // Texto de una página citada (solo páginas citadas están exportadas en data/pages; el documento completo en data/doc)

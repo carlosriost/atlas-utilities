@@ -6,6 +6,10 @@ export function docDe(cita) { return D.docPorId[cita.id] || D.docPorPath[cita.do
 export function chipCita(cita, evidencia, aprox) {
   if (!cita) return '';
   const d = docDe(cita);
+  if (d && d.externo) {
+    const pgE = +cita.pagina ? `pág. ${cita.pagina}` : 'web';
+    return `<button type="button" class="cita ext" data-doc="${esc(d.id)}" data-pag="${esc(cita.pagina || 0)}" data-sec="${esc(cita.seccion || '')}" data-ev="${esc(evidencia || '')}" title="Referencia externa: ${esc(d.nombre)}${cita.seccion ? ' · ' + esc(cita.seccion) : ''}"><span class="nom">${esc(d.organizacion || d.nombre)}</span> <span class="pg">${pgE}</span></button>`;
+  }
   const nombre = d ? d.nombre : cita.doc.split('/').pop();
   const pg = +cita.pagina ? `pág. ${cita.pagina}` : 'archivo';
   const attr = `data-doc="${esc(d ? d.id : cita.id)}" data-pag="${esc(cita.pagina)}" data-ev="${esc(evidencia || '')}"`;
@@ -55,10 +59,11 @@ export function etqTipoRegla(t) {
 
 // ---- panel lateral con el texto de la página y la evidencia resaltada ----
 const panel = () => document.getElementById('panel');
-export async function abrirFuente(docId, pagina, evidencia) {
+export async function abrirFuente(docId, pagina, evidencia, seccion) {
   const d = D.docPorId[docId];
   const P = panel();
   P.classList.add('abierto');
+  if (d && d.externo) return abrirExterna(d, pagina, evidencia, seccion);
   document.getElementById('panel-titulo').textContent = d ? d.nombre : docId;
   document.getElementById('panel-ruta').textContent = (d ? d.path : '') + (+pagina ? `  ·  página ${pagina}` : '');
   const T = document.getElementById('panel-texto');
@@ -85,6 +90,21 @@ export async function abrirFuente(docId, pagina, evidencia) {
     (evidencia ? `<button type="button" id="copiar-cita">Copiar cita</button>` : '');
   const b = document.getElementById('copiar-cita');
   if (b) b.onclick = () => { navigator.clipboard?.writeText(`«${evidencia}» — ${d ? d.path : docId}, pág. ${pagina}`); b.textContent = 'Cita copiada'; aviso('Cita copiada al portapapeles'); };
+}
+function abrirExterna(d, pagina, evidencia, seccion) {
+  document.getElementById('panel-titulo').textContent = d.nombre;
+  document.getElementById('panel-ruta').textContent = [d.organizacion, seccion, +pagina ? `página ${pagina}` : ''].filter(Boolean).join('  ·  ');
+  document.getElementById('panel-texto').innerHTML = `<div class="fuente-publica">
+    <p><span class="etq teal">Referencia externa</span> No es un documento de la planta: es ${d.tipo === 'oficial' ? 'una fuente oficial' : d.tipo === 'norma' ? 'una norma o texto normativo' : 'un manual técnico del fabricante'}.</p>
+    ${evidencia ? `<p style="margin-top:14px"><b>Frase de la fuente</b>, copiada literal y comprobada en una segunda lectura de la página:</p><div class="evid">«${esc(evidencia)}»</div>` : ''}
+    ${d.leyenda ? `<p style="margin-top:16px"><b>Escala de calificación de esta fuente</b></p><p class="pequeno mudo">«${esc(d.leyenda)}»</p>` : ''}
+    <p style="margin-top:16px"><a class="boton" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Abrir la fuente original</a></p>
+    <p class="mono pequeno mudo" style="word-break:break-all">${esc(d.url)}</p>
+    ${d.fecha_consulta ? `<p class="pequeno mudo">Consultada el ${esc(d.fecha_consulta)}. Si la fuente cambia, el dato debe revisarse.</p>` : ''}</div>`;
+  const pie = document.getElementById('panel-pie');
+  pie.innerHTML = '<span>Las referencias externas complementan los manuales; no reemplazan la aprobación de ingeniería.</span>' + (evidencia ? '<button type="button" id="copiar-cita">Copiar cita</button>' : '');
+  const b = document.getElementById('copiar-cita');
+  if (b) b.onclick = () => { navigator.clipboard?.writeText(`«${evidencia}» — ${d.organizacion || ''}, ${d.nombre}${seccion ? ', ' + seccion : ''}${+pagina ? ', pág. ' + pagina : ''}. ${d.url}`); b.textContent = 'Cita copiada'; aviso('Cita copiada al portapapeles'); };
 }
 export function cerrarFuente() { panel().classList.remove('abierto'); }
 
@@ -116,7 +136,7 @@ export function buscarAprox(texto, ev) {
 export function instalarDelegacion() {
   document.addEventListener('click', e => {
     const c = e.target.closest('.cita');
-    if (c) { e.preventDefault(); abrirFuente(c.dataset.doc, c.dataset.pag, c.dataset.ev); }
+    if (c) { e.preventDefault(); abrirFuente(c.dataset.doc, c.dataset.pag, c.dataset.ev, c.dataset.sec); }
   });
   document.getElementById('panel-cerrar').onclick = cerrarFuente;
   document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarFuente(); });

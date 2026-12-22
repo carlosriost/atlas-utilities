@@ -4,7 +4,7 @@
 import { D, esc, norm } from './datos.js';
 import { chipCita, abrirFuente } from './ui.js';
 const n = x => (x ?? 0).toLocaleString('es-CO');
-const fuente = b => { const c = JSON.parse(b.dataset.cita); abrirFuente(c.id, c.pagina, b.dataset.ev); };
+const fuente = b => { const c = JSON.parse(b.dataset.cita); abrirFuente(c.id, c.pagina, b.dataset.ev, c.seccion); };
 
 const P = () => D.procesos?.procesos || [];
 const FAM = () => Object.fromEntries((D.procesos?.familias || []).map(f => [f.id, f]));
@@ -22,8 +22,8 @@ const TIPOS_POR_CAT = {
 };
 
 // --------------------------------------------------------------- veredicto proceso × familia
-export function veredicto(proc, fid) {
-  const c = proc.compat.filter(x => x.f === fid);
+export function veredicto(proc, fid, origen = 'todas') {
+  const c = proc.compat.filter(x => x.f === fid && (origen === 'todas' || (origen === 'externa') === !!x.x));
   const usos = Object.values(proc.componentes).reduce((s, cat) => s + (cat[fid]?.length || 0), 0);
   const v = new Set(c.map(x => x.v));
   let estado = 'nada';
@@ -31,7 +31,7 @@ export function veredicto(proc, fid) {
   else if (v.has('no')) estado = 'no';
   else if (v.has('si')) estado = 'si';
   else if (v.has('cuidado')) estado = 'cuidado';
-  else if (usos) estado = 'uso';
+  else if (usos && origen !== 'externa') estado = 'uso';
   return { estado, compat: c, usos, mixto: v.has('no') && v.has('si'), precauciones: c.filter(x => x.v === 'cuidado').length };
 }
 
@@ -93,7 +93,7 @@ function pintarSirve(q) {
 
 function detalleVeredicto(p, fam, v) {
   const partes = [];
-  if (v.compat.length) partes.push(`<ul class="lista-fuente">${v.compat.map(c => { const { r } = reg(c.id); return `<li><span class="ver-ico mini v-${c.v}">${ICONO_V[c.v]}</span><span><b>${esc(r.calificacion)}</b> — ${esc(r.material)} con ${esc(r.quimico_fluido)}${r.concentracion_condicion ? ` (${esc(r.concentracion_condicion)})` : ''} ${cita(r)}</span></li>`; }).join('')}</ul>`);
+  if (v.compat.length) partes.push(`<ul class="lista-fuente">${v.compat.map(c => { const { r } = reg(c.id); return `<li><span class="ver-ico mini v-${c.v}">${ICONO_V[c.v]}</span><span>${c.x ? '<span class="etq ext">externa</span> ' : ''}<b>${esc(r.calificacion)}</b> — ${esc(r.material)} con ${esc(r.quimico_fluido)}${r.concentracion_condicion ? ` (${esc(r.concentracion_condicion)})` : ''} ${cita(r)}</span></li>`; }).join('')}</ul>`);
   if (v.usos) {
     const ids = Object.values(p.componentes).flatMap(c => c[fam.id] || []);
     partes.push(`<p class="pequeno mudo" style="margin:8px 0 4px">Dónde se usa en la planta:</p><ul class="lista-fuente">${ids.slice(0, 8).map(id => { const { r } = reg(id); return `<li><span class="ver-ico mini v-uso">●</span><span>${esc(r.componente)} — ${esc(r.material)}${r.norma_grado ? ` (${esc(r.norma_grado)})` : ''} · <span class="mudo">${esc(r.equipo)}</span> ${cita(r)}</span></li>`; }).join('')}${ids.length > 8 ? `<li class="mudo">y ${ids.length - 8} más en <a href="#/proceso/${p.id}">la vista del proceso</a></li>` : ''}</ul>`);
@@ -111,6 +111,14 @@ function alternativas(p, fam) {
   const mismas = Object.values(F).filter(f => f.tipo === fam.tipo && f.id !== fam.id && f.id !== 'otro');
   const rank = { si: 0, uso: 1, cuidado: 2 };
   return mismas.map(f => ({ ...f, ...veredicto(p, f.id) })).filter(a => a.estado in rank).sort((a, b) => rank[a.estado] - rank[b.estado] || b.usos - a.usos).slice(0, 6);
+}
+
+// "Puede reemplazarlo": materiales del mismo tipo que alguna fuente da como aptos en este proceso
+function reemplazos(p, fam) {
+  if (!fam || fam.id === 'otro') return '';
+  const alt = alternativas(p, fam);
+  const v = veredicto(p, fam.id);
+  return `<div class="reemplazos"><p class="pequeno"><b>Puede reemplazarlo en ${esc(p.nombre.toLowerCase())}</b>${v.estado === 'no' ? ' <span class="rojo-t">· este material no es recomendado aquí</span>' : ''}</p>${alt.length ? `<div class="chips-mat">${alt.map(a => `<a class="chip-mat v-${a.estado}-b" href="#/procesos?m=${encodeURIComponent(a.nombre)}" title="${esc(TXT_V[a.estado])}"><span class="ver-ico mini v-${a.estado}">${ICONO_V[a.estado]}</span>${esc(a.nombre)}</a>`).join('')}</div><p class="pequeno mudo" style="margin:4px 0 0">✓ según fuente; ● la planta ya lo usa en este proceso. Es una opción para contingencia: confirma presión y temperatura y apruébalo con ingeniería.</p>` : '<p class="pequeno mudo">Ninguna fuente da un reemplazo del mismo tipo para este proceso. Está en la lista de información por pedir.</p>'}</div>`;
 }
 
 function brechasHTML() {
@@ -203,6 +211,7 @@ function tarjetaPieza(p, cat) {
   ${total ? `<p class="mudo pequeno" style="margin:2px 0 10px">${total} ${total === 1 ? 'pieza documentada' : 'piezas documentadas'} en ${esc(p.nombre.toLowerCase())}</p>
   <h3 class="sub-t">En la planta se usa</h3>
   <div class="usos">${fams.map(([f, ids]) => `<details class="uso"><summary><span class="barra-uso" style="--w:${Math.max(8, Math.round(100 * ids.length / fams[0][1].length))}%"></span><b>${esc(F[f]?.nombre || f)}</b><span class="mudo">${ids.length}</span></summary>
+    ${reemplazos(p, F[f])}
     <ul class="lista-fuente">${ids.map(id => { const { r } = reg(id); return `<li><span>${esc(r.componente)} — ${esc(r.material)}${r.norma_grado ? ` <code>${esc(r.norma_grado)}</code>` : ''}${r.presion_max || r.temperatura_max ? ` <span class="mudo">(${[r.presion_max, r.temperatura_max].filter(Boolean).map(esc).join(' · ')})</span>` : ''}<br><span class="mudo pequeno">${esc(r.equipo)}</span> ${cita(r)}</span></li>`; }).join('')}</ul></details>`).join('')}</div>`
     : `<div class="vacio" style="padding:14px 0;text-align:left">Ningún documento dice qué material lleva esta pieza en este proceso.</div>`}
   ${compat.length ? `<h3 class="sub-t">Compatibilidad según fuente</h3>${Object.entries(compat.reduce((g, x) => { const { r } = reg(x.id); const k = r.quimico_fluido + (r.concentracion_condicion ? ` (${r.concentracion_condicion})` : ''); (g[k] ||= []).push(x); return g; }, {})).map(([fl, xs]) => `<div class="grupo-fluido"><span class="mudo pequeno">${esc(fl)}</span><div class="chips-mat">${xs.sort((a, b) => ({ si: 0, cuidado: 1, no: 2 })[a.v] - ({ si: 0, cuidado: 1, no: 2 })[b.v]).map(x => { const { r } = reg(x.id); return `<button class="chip-mat v-${x.v}-b" type="button" title="${esc(r.calificacion)}" data-cita='${esc(JSON.stringify(r.cita))}' data-ev="${esc(r.evidencia)}"><span class="ver-ico mini v-${x.v}">${ICONO_V[x.v]}</span>${esc(F[x.f]?.nombre || x.f)}</button>`; }).join('')}</div></div>`).join('')}` : ''}
@@ -214,3 +223,50 @@ document.addEventListener('click', e => {
   const b = e.target.closest('#tarjeta .chip-mat[data-cita]'); if (!b) return;
   fuente(b);
 });
+
+// ================================================================ matriz material × proceso (Decidir → Compatibilidad)
+const CORTO = { vapor: 'Vapor', combustibles: 'Gas · GLP · ACPM', biogas: 'Biogás · H₂S', amoniaco: 'Amoníaco', co2: 'CO₂', aire: 'Aire', aceites: 'Aceites', soda: 'Soda', acidos: 'Ácidos', cloro: 'Cloro', 'agua-residual': 'Agua residual', agua: 'Agua' };
+const TIPO_NOM = { elastomero: 'Empaques y elastómeros', metal: 'Metales', plastico: 'Plásticos', ceramico: 'Cerámicos' };
+export function matrizCompat(el) {
+  let origen = 'todas', q = '', soloDatos = true, sel = null;
+  el.innerHTML = `<div class="filtros mz-filtros">
+      <input type="search" id="mz-q" placeholder="Material o fluido: EPDM, viton, 316, amoníaco, soda…" aria-label="Buscar material o fluido">
+      <div class="seg" role="group" aria-label="Origen de los datos">${[['todas', 'Todas las fuentes'], ['planta', 'Documentos de la planta'], ['externa', 'Referencias externas']].map(([k, t]) => `<button type="button" data-o="${k}" class="${k === origen ? 'activo' : ''}">${t}</button>`).join('')}</div>
+      <label class="pequeno mudo"><input type="checkbox" id="mz-solo" checked> Ocultar materiales sin datos</label></div>
+    <div class="leyenda"><span><span class="ver-ico mini v-si">✓</span>Sirve según fuente</span><span><span class="ver-ico mini v-cuidado">!</span>Con cuidado o depende de la condición</span><span><span class="ver-ico mini v-no">✕</span>No recomendado</span><span><span class="ver-ico mini v-uso">●</span>En uso en la planta, sin tabla</span><span><span class="ver-ico mini v-nada">?</span>Sin dato</span></div>
+    <div class="tabla-env ajuste mz-env" id="mz"></div><div id="mz-det"></div>`;
+  const pintar = () => {
+    const F = Object.values(FAM()).filter(f => f.id !== 'otro');
+    const tq = norm(q).trim();
+    const fq = tq ? familiasPorTexto(q) : [];
+    let procs = P();
+    const pq = tq ? procs.filter(p => norm(p.nombre).includes(tq) || norm(CORTO[p.id]).includes(tq) || (tq === 'nh3' && p.id === 'amoniaco') || (tq === 'naoh' && p.id === 'soda') || (tq === 'hcl' && p.id === 'acidos')) : [];
+    if (pq.length) procs = pq;
+    let fams = fq.length ? fq : F;
+    const celdas = fams.map(f => ({ f, vs: procs.map(p => ({ p, v: veredicto(p, f.id, origen === 'planta' ? 'planta' : origen) })) }));
+    const filtradas = celdas.filter(c => !soloDatos || c.vs.some(x => x.v.estado !== 'nada' && (origen === 'todas' || x.v.compat.length)));
+    if (tq && !fq.length && !pq.length) { document.getElementById('mz').innerHTML = `<div class="vacio">No reconozco «${esc(q)}». Prueba con un material (EPDM, 316, PVC) o un fluido (amoníaco, vapor, soda).</div>`; return; }
+    let tipoAnt = '';
+    document.getElementById('mz').innerHTML = `<table class="matriz mz"><thead><tr><th>Material</th>${procs.map((p, j) => `<th data-c="${j}" data-area="${p.area}"><span class="th-proc">${esc(CORTO[p.id] || p.nombre)}</span></th>`).join('')}</tr></thead><tbody>${filtradas.map((c, i) => {
+      const sep = c.f.tipo !== tipoAnt ? `<tr class="mz-grupo"><td colspan="${procs.length + 1}">${esc(TIPO_NOM[c.f.tipo] || c.f.tipo)}</td></tr>` : ''; tipoAnt = c.f.tipo;
+      return sep + `<tr><th data-f="${i}">${esc(c.f.nombre)}</th>${c.vs.map(({ p, v }, j) => `<td data-f="${i}" data-c="${j}"><button type="button" class="mz-c v-${v.estado}" data-p="${p.id}" data-fam="${c.f.id}" aria-label="${esc(c.f.nombre)} con ${esc(p.nombre)}: ${TXT_V[v.estado]}">${ICONO_V[v.estado]}${v.compat.length > 1 ? `<sup>${v.compat.length}</sup>` : ''}</button></td>`).join('')}</tr>`;
+    }).join('')}</tbody></table>`;
+    const mz = el.querySelector('.matriz');
+    mz.addEventListener('mouseover', e => { const td = e.target.closest('td'); mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz')); if (!td || td.dataset.f == null) return; mz.querySelector(`tbody th[data-f="${td.dataset.f}"]`)?.classList.add('cruz'); mz.querySelector(`thead th[data-c="${td.dataset.c}"]`)?.classList.add('cruz'); });
+    mz.addEventListener('mouseleave', () => mz.querySelectorAll('th.cruz').forEach(x => x.classList.remove('cruz')));
+    if (sel) detalle(sel.p, sel.f);
+  };
+  const detalle = (pid, fid) => {
+    sel = { p: pid, f: fid };
+    const p = P().find(x => x.id === pid), fam = FAM()[fid];
+    const v = veredicto(p, fid, origen === 'planta' ? 'planta' : origen);
+    el.querySelectorAll('.mz-c').forEach(b => b.classList.toggle('sel', b.dataset.p === pid && b.dataset.fam === fid));
+    const det = document.getElementById('mz-det');
+    det.innerHTML = `<section class="hoja mz-detalle" data-area="${p.area}"><div class="sirve-cab"><span class="ver-ico v-${v.estado}">${ICONO_V[v.estado]}</span><h2>${esc(fam.nombre)} con ${esc(p.nombre.toLowerCase())}</h2><span class="ver-txt v-${v.estado}-t">${v.mixto ? 'Depende de la concentración o la condición' : TXT_V[v.estado]}</span></div>${detalleVeredicto(p, fam, v)}</section>`;
+    det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  el.addEventListener('click', e => { const b = e.target.closest('.mz-c'); if (b) detalle(b.dataset.p, b.dataset.fam); const o = e.target.closest('[data-o]'); if (o) { origen = o.dataset.o; el.querySelectorAll('[data-o]').forEach(x => x.classList.toggle('activo', x === o)); pintar(); } });
+  document.getElementById('mz-q').oninput = e => { q = e.target.value; pintar(); };
+  document.getElementById('mz-solo').onchange = e => { soloDatos = e.target.checked; pintar(); };
+  pintar();
+}
