@@ -27,13 +27,13 @@
  "texto_completo": false,
  "externos": {
   "sharepoint": 0,
-  "registros": 757,
+  "registros": 898,
   "por_tabla": {
-   "compatibilidad": 652,
-   "reglas": 89,
+   "compatibilidad": 756,
+   "reglas": 126,
    "fichas": 16
   },
-  "fuentes": 49,
+  "fuentes": 72,
   "fecha": "2026-12-22",
   "metodo": "Cita literal copiada de la fuente y confirmada en una segunda lectura independiente de la misma página."
  }
