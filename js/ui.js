@@ -8,7 +8,7 @@ export function chipCita(cita, evidencia, aprox) {
   const d = docDe(cita);
   if (d && d.externo) {
     const pgE = +cita.pagina ? `pág. ${cita.pagina}` : 'web';
-    return `<button type="button" class="cita ext" data-doc="${esc(d.id)}" data-pag="${esc(cita.pagina || 0)}" data-sec="${esc(cita.seccion || '')}" data-ev="${esc(evidencia || '')}" title="Referencia externa: ${esc(d.nombre)}${cita.seccion ? ' · ' + esc(cita.seccion) : ''}"><span class="nom">${esc(d.organizacion || d.nombre)}</span> <span class="pg">${pgE}</span></button>`;
+    return `<button type="button" class="cita ext${d.sharepoint ? ' sp' : ''}" data-doc="${esc(d.id)}" data-pag="${esc(cita.pagina || 0)}" data-sec="${esc(cita.seccion || '')}" data-ev="${esc(evidencia || '')}" title="${d.sharepoint ? 'Ficha de la planta (SharePoint)' : 'Referencia externa'}: ${esc(d.nombre)}${cita.seccion ? ' · ' + esc(cita.seccion) : ''}"><span class="nom">${esc(d.sharepoint ? d.nombre.replace(/^(Ficha de seguridad|MSDS|SDS|HDS|Ficha) (– )?/, '') : (d.organizacion || d.nombre))}</span> <span class="pg">${pgE}</span></button>`;
   }
   const nombre = d ? d.nombre : cita.doc.split('/').pop();
   const pg = +cita.pagina ? `pág. ${cita.pagina}` : 'archivo';
@@ -95,12 +95,12 @@ function abrirExterna(d, pagina, evidencia, seccion) {
   document.getElementById('panel-titulo').textContent = d.nombre;
   document.getElementById('panel-ruta').textContent = [d.organizacion, seccion, +pagina ? `página ${pagina}` : ''].filter(Boolean).join('  ·  ');
   document.getElementById('panel-texto').innerHTML = `<div class="fuente-publica">
-    <p><span class="etq teal">Referencia externa</span> No es un documento de la planta: es ${d.tipo === 'oficial' ? 'una fuente oficial' : d.tipo === 'norma' ? 'una norma o texto normativo' : 'un manual técnico del fabricante'}.</p>
-    ${evidencia ? `<p style="margin-top:14px"><b>Frase de la fuente</b>, copiada literal y comprobada en una segunda lectura de la página:</p><div class="evid">«${esc(evidencia)}»</div>` : ''}
+    ${d.sharepoint ? `<p><span class="etq">Ficha de la planta</span> Hoja de seguridad del proveedor guardada en el SharePoint de Servicios (MED SERVICIOS). El enlace solo abre con una cuenta de AB InBev.</p>` : `<p><span class="etq teal">Referencia externa</span> No es un documento de la planta: es ${d.tipo === 'oficial' ? 'una fuente oficial' : d.tipo === 'norma' ? 'una norma o texto normativo' : 'un manual técnico del fabricante'}.</p>`}
+    ${evidencia ? `<p style="margin-top:14px"><b>Frase de la fuente</b>, copiada literal ${d.sharepoint ? 'del texto del PDF' : 'y comprobada en una segunda lectura de la página'}:</p><div class="evid">«${esc(evidencia)}»</div>` : ''}
     ${d.leyenda ? `<p style="margin-top:16px"><b>Escala de calificación de esta fuente</b></p><p class="pequeno mudo">«${esc(d.leyenda)}»</p>` : ''}
-    <p style="margin-top:16px"><a class="boton" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Abrir la fuente original</a></p>
+    <p style="margin-top:16px"><a class="boton" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${d.sharepoint ? 'Abrir en SharePoint' : 'Abrir la fuente original'}</a></p>
     <p class="mono pequeno mudo" style="word-break:break-all">${esc(d.url)}</p>
-    ${d.fecha_consulta ? `<p class="pequeno mudo">Consultada el ${esc(d.fecha_consulta)}. Si la fuente cambia, el dato debe revisarse.</p>` : ''}</div>`;
+    ${d.fecha_consulta && !d.sharepoint ? `<p class="pequeno mudo">Consultada el ${esc(d.fecha_consulta)}. Si la fuente cambia, el dato debe revisarse.</p>` : ''}</div>`;
   const pie = document.getElementById('panel-pie');
   pie.innerHTML = '<span>Las referencias externas complementan los manuales; no reemplazan la aprobación de ingeniería.</span>' + (evidencia ? '<button type="button" id="copiar-cita">Copiar cita</button>' : '');
   const b = document.getElementById('copiar-cita');

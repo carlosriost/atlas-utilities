@@ -67,8 +67,8 @@ def main():
             continue
         filas = json.load(open(p, encoding='utf-8'))
         c = {'exacta': 0, 'aproximada': 0, 'falla': 0}
-        externos = [r for r in filas if r.get('fuente_tipo') == 'externa']
-        filas = [r for r in filas if r.get('fuente_tipo') != 'externa']
+        externos = [r for r in filas if r.get('fuente_tipo') in ('externa', 'sharepoint')]
+        filas = [r for r in filas if r.get('fuente_tipo') not in ('externa', 'sharepoint')]
         if externos: print(f'{t:22s} {len(externos):5d} referencias externas (se verifican en la web, no aquí)')
         for r in filas:
             total += 1

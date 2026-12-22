@@ -159,7 +159,8 @@ export function proceso(cont, params, id) {
   const piezasCat = cat => Object.values(p.componentes[cat] || {}).reduce((a, v) => a + v.length, 0);
   const puntaje = c => (c.f ? 4 : 0) + (c.k ? 2 : 0) + (/dise/i.test(reg(c.id)?.r.parametro) ? 1 : 0);
   const condTop = [...p.condiciones].sort((a, b) => puntaje(b) - puntaje(a)).slice(0, 3).map(c => reg(c.id)?.r).filter(Boolean);
-  const evitar = [...new Map(p.compat.filter(x => x.v === 'no').map(x => [x.f, x])).values()];
+  // solo lo que ninguna fuente aprueba en este proceso; si una fuente dice que sí y otra que no, queda «con cuidado» y se ve en la pieza
+  const evitar = [...new Map(p.compat.filter(x => x.v === 'no' && veredicto(p, x.f).estado === 'no').map(x => [x.f, x])).values()];
   const F = FAM();
   cont.innerHTML = `<div ${color(p)}>
   <header class="cab-sistema" ${color(p)}><a class="pequeno" href="#/procesos">Decidir por proceso</a><h1>${esc(p.nombre)}</h1><p>${esc(p.descripcion)}</p>
@@ -182,7 +183,7 @@ export function proceso(cont, params, id) {
     <aside class="hoja tarjeta-pieza" id="tarjeta" aria-live="polite"><div class="vacio" style="padding:20px">Elige una pieza en la línea.</div></aside>
   </div>
   <div class="franjas">
-    <section class="franja"><h3><span class="ver-ico mini v-no">✕</span> No usar en este proceso</h3>${evitar.length ? `<div class="chips-mat">${evitar.map(x => { const { r } = reg(x.id); return `<button class="chip-mat v-no-b" type="button" data-cita='${esc(JSON.stringify(r.cita))}' data-ev="${esc(r.evidencia)}">${esc(F[x.f]?.nombre || x.f)} <small class="mudo">${esc(String(r.calificacion).slice(0, 32))}</small></button>`; }).join('')}</div>` : '<p class="mudo pequeno">Ninguna fuente de la planta prohíbe un material en este proceso. Eso no significa que todos sirvan.</p>'}</section>
+    <section class="franja"><h3><span class="ver-ico mini v-no">✕</span> No usar en este proceso</h3>${evitar.length ? `<div class="chips-mat">${evitar.map(x => { const { r } = reg(x.id); return `<button class="chip-mat v-no-b" type="button" data-cita='${esc(JSON.stringify(r.cita))}' data-ev="${esc(r.evidencia)}">${esc(F[x.f]?.nombre || x.f)} <small class="mudo">${esc(r.quimico_fluido || '')}</small></button>`; }).join('')}</div>` : '<p class="mudo pequeno">Ninguna fuente prohíbe un material en este proceso. Eso no significa que todos sirvan.</p>'}</section>
     ${p.alertas.length ? `<section class="franja"><h3><span class="ver-ico mini v-cuidado">!</span> Reglas y alertas</h3><ul class="lista-fuente">${[...p.alertas].sort((a, b) => (b.x || 0) - (a.x || 0)).slice(0, 5).map(a => { const { r } = reg(a.id); return `<li><span>${a.x ? '<span class="etq ext">norma / guía</span> ' : ''}${esc(r.regla || r.detalle || r.riesgo_o_requisito)} ${cita(r)}</span></li>`; }).join('')}</ul>${p.alertas.length > 5 ? `<p class="pequeno mudo">y ${p.alertas.length - 5} más en <a href="#/reglas">Reglas</a></p>` : ''}</section>` : ''}
     <section class="franja"><h3><span class="ver-ico mini v-nada">?</span> Falta información</h3><p class="pequeno">${(() => { const b = (D.procesos.brechas || []).filter(x => x.proceso === p.id && x.estado === 'sin dato').map(x => F[x.familia]?.nombre); return b.length ? `Sin ningún dato para: ${b.map(esc).join(', ')}.` : 'Los materiales habituales tienen al menos un dato.'; })()} <a href="#/procesos">Ver la lista completa</a></p></section>
   </div></div>`;

@@ -51,6 +51,7 @@ export const AREAS = {
   residuales: 'Aguas residuales',
   desmineralizador: 'Desmineralizador',
   externo: 'Referencias externas',
+  'quimicos-planta': 'Fichas de seguridad de la planta',
 };
 
 // Texto de una página citada (solo páginas citadas están exportadas en data/pages; el documento completo en data/doc)

@@ -38,11 +38,11 @@ PROCESOS = [
     ('acidos', 'Ácidos (HCl y otros)', 'desmineralizador', 'Regeneración catiónica, limpiezas ácidas y dosificación de ácido.',
      r'[aá]cido|\bacid|\bhcl\b|clorh[ií]dric|n[ií]tric|sulf[uú]ric|fosf[oó]ric|c[ií]tric|ox[aá]lic'),
     ('cloro', 'Cloro e hipoclorito', 'desmineralizador', 'Desinfección y limpiezas con cloro, hipoclorito u ozono.',
-     r'hipoclor|hypochlor|\bcloro\b|chlorine|naocl|ozono|ozone|clorad|cloruro'),
+     r'hipoclor|hypochlor|\bcloro\b|chlorine|naocl|ozono|ozone|clorad'),
     ('agua-residual', 'Agua residual, lodos y polímero', 'residuales', 'Tratamiento de agua residual, lodos y preparación de polímero.',
      r'residual|\blodo|sludge|wastewater|pol[ií]mero|polymer|efluente|effluent'),
     ('agua', 'Agua de servicio y tratada', 'desmineralizador', 'Agua desmineralizada, permeado de ósmosis, agua de servicio y de enfriamiento.',
-     r'desmineraliz|demineraliz|permeado|permeate|[oó]smosis|osmosis|agua tratada|agua de servicio|agua potable|agua blanda|agua de enfriamiento|cooling water|\bagua\b|\bwater\b'),
+     r'desmineraliz|demineraliz|permeado|permeate|[oó]smosis|osmosis|agua tratada|agua de servicio|agua potable|agua blanda|agua de enfriamiento|cooling water|\bagua\b|\bwater\b|coagulante|hidroxicloruro|policloruro|per[oó]xido de hidr'),
 ]
 RX_PROC = [(p[0], re.compile(p[4], re.I)) for p in PROCESOS]
 
@@ -210,8 +210,8 @@ def main():
         for r in T[t]:
             texto = ' '.join(str(r.get(k) or '') for k in ('regla', 'riesgo_o_requisito', 'detalle', 'equipo_o_fabricante', 'proceso'))
             # una referencia externa se ubica solo por el proceso que declara (o el químico de la ficha), no por su texto
-            procs = procesos_de(r.get('proceso') or r.get('equipo') or '') if r.get('fuente_tipo') == 'externa' else procesos_de(texto)
-            fuerte = r.get('fuente_tipo') == 'externa' or r.get('tipo') in ('solo original', 'modificacion prohibida') or ALERTA.search(texto)
+            procs = procesos_de(r.get('proceso') or r.get('equipo') or '') if r.get('fuente_tipo') in ('externa', 'sharepoint') else procesos_de(texto)
+            fuerte = r.get('fuente_tipo') in ('externa', 'sharepoint') or r.get('tipo') in ('solo original', 'modificacion prohibida') or ALERTA.search(texto)
             for p in procs:
                 if fuerte: P[p]['alertas'].append({'t': t, 'id': r['id'], 'fams': familias_de(texto), **({'x': 1} if r.get('fuente_tipo') == 'externa' else {})})
 

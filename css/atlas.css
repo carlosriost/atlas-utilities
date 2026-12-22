@@ -684,3 +684,4 @@ mark { background: var(--ambar-tinta); color: inherit; border-radius: 2px; paddi
 .matriz td button.mz-c.v-no { background: var(--rojo); color: #fff; }
 .matriz td button.mz-c.v-uso { background: var(--azul-tinta); color: var(--azul-2); }
 .matriz td button.mz-c.v-nada { background: transparent; }
+.cita.ext.sp { border-style: solid; border-color: color-mix(in srgb, var(--verde) 45%, var(--linea)); color: var(--verde); }
