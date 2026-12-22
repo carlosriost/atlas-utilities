@@ -3,6 +3,7 @@ import { cargarTodo, D, esc } from './datos.js';
 import { instalarDelegacion, cerrarFuente, animarCifras } from './ui.js';
 import { buscarRegistros, buscarCorpus, NOMBRE_TABLA, resaltar } from './busqueda.js';
 import * as V from './vistas.js';
+import * as PR from './procesos.js';
 
 const app = document.getElementById('app');
 
@@ -10,9 +11,9 @@ const RUTAS = {
   '': V.inicio, equipos: V.equipos, equipo: V.equipo, sistema: V.equipo, materiales: V.materiales, repuestos: V.repuestos,
   mantenimiento: V.mantenimiento, condiciones: V.condiciones, seguridad: V.seguridad, reglas: V.reglas,
   compatibilidad: V.compatibilidad, contradicciones: V.contradicciones, expediente: V.expediente,
-  banco: V.banco, documentos: V.documentos, doc: V.documento, verificacion: V.verificacion, buscar: V.buscar,
+  procesos: PR.procesos, proceso: PR.proceso, banco: V.banco, documentos: V.documentos, doc: V.documento, verificacion: V.verificacion, buscar: V.buscar,
 };
-const TITULOS = { '': 'Inicio', equipos: 'Equipos', equipo: 'Equipo', sistema: 'Sistema', materiales: 'Materiales', repuestos: 'Repuestos', mantenimiento: 'Mantenimiento', condiciones: 'Condiciones', seguridad: 'Seguridad', reglas: 'Reglas', compatibilidad: 'Compatibilidad', contradicciones: 'Contradicciones', expediente: 'Expediente', banco: 'Banco de pruebas', documentos: 'Documentos', doc: 'Documento', verificacion: 'Verificación', buscar: 'Buscar' };
+const TITULOS = { '': 'Inicio', equipos: 'Equipos', equipo: 'Equipo', sistema: 'Sistema', materiales: 'Materiales', repuestos: 'Repuestos', mantenimiento: 'Mantenimiento', condiciones: 'Condiciones', seguridad: 'Seguridad', reglas: 'Reglas', compatibilidad: 'Compatibilidad', contradicciones: 'Contradicciones', expediente: 'Expediente', banco: 'Banco de pruebas', documentos: 'Documentos', doc: 'Documento', verificacion: 'Verificación', buscar: 'Buscar', procesos: 'Decidir por proceso', proceso: 'Proceso' };
 
 function ruta() {
   const h = location.hash.replace(/^#\/?/, '');

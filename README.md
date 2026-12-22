@@ -36,6 +36,10 @@ python3 -m http.server 8000
 # abrir http://localhost:8000
 ```
 
+## Decidir por proceso
+
+`data/procesos.json` es un índice derivado (lo genera `python3 herramientas/procesos.py`): clasifica los registros verificados por proceso (vapor, amoníaco, CO₂, aire, gas, biogás, soda, ácidos, cloro, agua, agua residual, aceites), por tipo de pieza y por familia de material, con reglas fijas que se pueden revisar en ese archivo. No agrega datos: cada respuesta apunta al registro con su cita. También calcula la lista de «Información por pedir» (proceso × material sin ningún dato). Hay que volver a correrlo cada vez que cambien los datos.
+
 ## Dos versiones: interna y pública
 
 | | Interna | Pública (GitHub Pages) |

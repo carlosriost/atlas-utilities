@@ -12,12 +12,15 @@ export async function cargar(ruta) {
 export const D = {};   // datos cargados en memoria
 
 export async function cargarTodo() {
-  const nombres = ['sistemas', 'documentos', 'equipos', 'materiales', 'repuestos', 'compatibilidad', 'mantenimiento', 'condiciones', 'reglas_homologacion', 'contradicciones', 'seguridad', 'preguntas', 'verificacion'];
-  const res = await Promise.all(nombres.map(n => cargar(`data/${n}.json`).catch(() => (n === 'verificacion' ? {} : []))));
+  const nombres = ['sistemas', 'documentos', 'equipos', 'materiales', 'repuestos', 'compatibilidad', 'mantenimiento', 'condiciones', 'reglas_homologacion', 'contradicciones', 'seguridad', 'preguntas', 'verificacion', 'procesos'];
+  const res = await Promise.all(nombres.map(n => cargar(`data/${n}.json`).catch(() => (n === 'verificacion' || n === 'procesos' ? {} : []))));
   nombres.forEach((n, i) => D[n] = res[i]);
   D.docPorId = Object.fromEntries(D.documentos.map(d => [d.id, d]));
   D.docPorPath = Object.fromEntries(D.documentos.map(d => [d.path, d]));
   D.sistemaPorId = Object.fromEntries(D.sistemas.map(x => [x.id, x]));
+  // índice de registros por id (lo usa la vista por proceso para llegar a la cita de cada dato)
+  D.porId = new Map();
+  for (const t of ['equipos', 'materiales', 'repuestos', 'compatibilidad', 'mantenimiento', 'condiciones', 'reglas_homologacion', 'contradicciones', 'seguridad']) for (const r of D[t]) D.porId.set(r.id, { t, r });
   // Versión pública: sin texto completo de los documentos (solo registros con su evidencia)
   D.textoCompleto = D.verificacion.texto_completo !== false;
   // equipos (componentes nombrados) dentro de cada sistema, a partir del campo libre `equipo`

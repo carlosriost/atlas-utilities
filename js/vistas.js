@@ -45,7 +45,7 @@ export function inicio(cont) {
   <section class="avisos">
     ${cr.length ? `<a class="hoja aviso-tarjeta alerta" href="#/compatibilidad?keep=1" id="ir-cruce"><span class="latido" aria-hidden="true"></span><span class="cifra-g" data-cuenta="${cr.length}" data-retraso="900">${cr.length}</span><h3>Componentes para revisar</h3><p>Materiales instalados que la tabla de compatibilidad del mismo proyecto califica como no recomendables para el químico que manejan.</p><span class="ir">Ver el cruce</span></a>` : ''}
     <a class="hoja aviso-tarjeta" href="#/contradicciones"><span class="cifra-g" data-cuenta="${D.contradicciones.length}" data-retraso="1000">${n(D.contradicciones.length)}</span><h3>Contradicciones entre documentos</h3><p>Dos fuentes dicen cosas distintas del mismo equipo. Atlas las muestra lado a lado; no elige cuál es la correcta.</p><span class="ir">Ver contradicciones</span></a>
-    <a class="hoja aviso-tarjeta" href="#/banco"><span class="cifra-g" data-cuenta="${D.preguntas.length}" data-retraso="1100">${n(D.preguntas.length)}</span><h3>Preguntas de prueba</h3><p>Preguntas como las de un técnico, con respuesta y cita. Mide si el buscador lleva a la fuente correcta.</p><span class="ir">Correr la prueba</span></a>
+    <a class="hoja aviso-tarjeta" href="#/procesos"><span class="cifra-g">¿Sirve?</span><h3>Decidir por proceso</h3><p>Escribe un material (EPDM, Viton, 316…) y mira en qué procesos sirve, con qué cuidado y qué alternativas hay.</p><span class="ir">Revisar un material</span></a>
   </section>
 
   <section class="indice">
